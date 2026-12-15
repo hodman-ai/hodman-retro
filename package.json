@@ -1,0 +1,44 @@
+{
+  "name": "hodman-retro",
+  "version": "0.1.0",
+  "description": "A local, open-source retro of your work with coding agents (Claude Code, Codex): task character, frustration, lessons for your agents — analyzed by your own model.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "hodman-retro": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-assets.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test \"test/*.test.mjs\"",
+    "start": "node dist/cli.js"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "coding-agents",
+    "retrospective",
+    "ai-agents",
+    "analytics",
+    "agents-md",
+    "claude-md",
+    "local-first"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hodman-ai/retro"
+  },
+  "homepage": "https://hodman.ai/?utm_source=github&utm_medium=readme&utm_campaign=retro",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
