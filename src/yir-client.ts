@@ -35,7 +35,8 @@ function bg(ctx,i,t){const p=PAL[i%PAL.length];const g=ctx.createLinearGradient(
 function brand(ctx){ctx.save();ctx.fillStyle='rgba(255,255,255,.92)';ctx.font='700 34px '+FONT;ctx.fillText('hodman',72,110);const w=ctx.measureText('hodman ').width;ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='400 34px '+FONT;ctx.fillText('retro',72+w,110);
  ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.55)';ctx.font='500 30px '+FONT;ctx.fillText(year?T('Year in Review ','Итоги ')+year:'',W-72,110);
  ctx.textAlign='left';ctx.fillStyle='rgba(255,255,255,.4)';ctx.font='400 26px '+FONT;ctx.fillText('© hodman retro · github.com/hodman-ai/hodman-retro',72,H-64);ctx.restore()}
-function head(ctx,id,a,y){const s=text(id);let yy=textBlock(ctx,s.headline,72,y,76,'800','#fff',W-144,1.12,a);if(s.sub)yy=textBlock(ctx,s.sub,72,yy+24,40,'400','rgba(255,255,255,.75)',W-144,1.3,ease(a*1.2-0.2));return yy}
+let hideSub=false;
+function head(ctx,id,a,y){const s=text(id);let yy=textBlock(ctx,s.headline,72,y,76,'800','#fff',W-144,1.12,a);if(s.sub&&!hideSub)yy=textBlock(ctx,s.sub,72,yy+24,40,'400','rgba(255,255,255,.75)',W-144,1.3,ease(a*1.2-0.2));return yy}
 function bigNum(ctx,val,x,y,size,a,suffix){ctx.save();ctx.globalAlpha=Math.min(1,a*1.5);ctx.fillStyle='#fff';ctx.font='900 '+size+'px '+FONT;ctx.fillText(fmt(val*ease(a))+(suffix||''),x,y);ctx.restore()}
 function hbars(ctx,rows,x,y,w,a,max){max=max||Math.max(...rows.map(r=>r.v),1);rows.forEach((r,i)=>{const yy=y+i*104;const k=ease(a*1.4-i*0.08);ctx.save();ctx.globalAlpha=Math.min(1,k*1.5);ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='600 36px '+FONT;ctx.fillText(r.label,x,yy);ctx.fillStyle='rgba(255,255,255,.12)';rr(ctx,x,yy+18,w,34,10);ctx.fillStyle=r.c;rr(ctx,x,yy+18,Math.max(8,w*(r.v/max)*k),34,10);ctx.fillStyle='rgba(255,255,255,.7)';ctx.font='500 32px '+FONT;ctx.textAlign='right';ctx.fillText(r.right||'',x+w,yy);ctx.restore()})}
 function rr(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h);ctx.fill()}
@@ -62,7 +63,7 @@ const draw={
   textBlock(ctx,'npx hodman-retro',72,1500,52,'700','#fff',W-144,1.2,ease(a*1.2-0.5));}
 };
 
-function render(ctx,id,a,t,caption,capA){ctx.clearRect(0,0,W,H);bg(ctx,slideIds.indexOf(id),t);(draw[id]||draw.intro)(ctx,a);
+function render(ctx,id,a,t,caption,capA){hideSub=!!caption;ctx.clearRect(0,0,W,H);bg(ctx,slideIds.indexOf(id),t);(draw[id]||draw.intro)(ctx,a);
  if(caption){ctx.save();ctx.globalAlpha=capA;ctx.font='800 52px '+FONT;const lines=wrap(ctx,caption,W-200);const bh=lines.length*66+48;ctx.fillStyle='rgba(255,255,255,.95)';rr(ctx,72,H-320-bh,W-144,bh,24);ctx.fillStyle='#0b0b0b';lines.forEach((l,i)=>ctx.fillText(l,100,H-320-bh+78+i*66));ctx.restore()}
  brand(ctx)}
 
