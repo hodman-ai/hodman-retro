@@ -91,7 +91,7 @@ export async function classifyAll(requests: AgentRequest[], opts: ClassifyOption
         result.set(r.id, c);
         toCache.push({ key: cacheKey(r.id, r.text, TAXONOMY_VERSION), ...c });
       });
-      appendCache(toCache);
+      appendCache(toCache, opts.analyzer.label);
       opts.onProgress?.(++done, total);
     }
   };

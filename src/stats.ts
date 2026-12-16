@@ -1,6 +1,8 @@
 import { head } from "./clean.js";
 import { CATEGORIES, LEVELS } from "./taxonomy.js";
+import type { Story } from "./story.js";
 import type { CategoryId, ClassifiedRequest, Experiment, LevelId, Rule } from "./types.js";
+import type { YearStats } from "./yir.js";
 
 export type Share = { id: string; count: number; share: number };
 
@@ -28,6 +30,8 @@ export type ReportData = {
   examples: Record<string, Array<{ text: string; topic: string; level: LevelId }>>;
   rules: Rule[];
   experiments: ExperimentResult[];
+  yir?: YearStats;
+  story?: Story;
 };
 
 function shares(counts: Map<string, number>, total: number): Share[] {

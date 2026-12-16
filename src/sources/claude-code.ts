@@ -61,6 +61,10 @@ export function readClaudeCode(root = claudeCodeRoot()): AgentRequest[] {
       // Retro's own analyzer runs must never be analyzed.
       if (rec.cwd?.includes(".hodman-retro")) break;
       if (rec.type === "assistant") {
+        const last = out[out.length - 1];
+        if (last && last.sessionId === (rec.sessionId ?? last.sessionId) && Array.isArray(rec.message?.content)) {
+          last.steps = (last.steps ?? 0) + (rec.message!.content as Array<{ type?: string }>).filter((b) => b?.type === "tool_use").length;
+        }
         const { text } = textOf(rec.message?.content);
         if (text.trim()) lastReply = text;
         if (rec.message?.model && !rec.message.model.startsWith("<")) model = rec.message.model;
@@ -86,6 +90,7 @@ export function readClaudeCode(root = claudeCodeRoot()): AgentRequest[] {
         prevReply: tail(lastReply, 400),
         afterInterrupt: interrupted,
         model,
+        steps: 0,
       });
       interrupted = false;
     }

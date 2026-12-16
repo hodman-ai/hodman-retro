@@ -1,4 +1,5 @@
 import { CATEGORIES, LEVELS } from "./taxonomy.js";
+import { YIR_SCRIPT } from "./yir-client.js";
 import type { ReportData } from "./stats.js";
 
 /**
@@ -25,12 +26,22 @@ export function renderReport(data: ReportData): string {
 <script type="application/json" id="retro-data">${json}</script>
 <div id="app"></div>
 <script>${SCRIPT}</script>
+<script>${YIR_SCRIPT}</script>
 </body>
 </html>
 `;
 }
 
 const CSS = `
+#yir{padding:40px 0 56px;border-top:none}
+.player{display:grid;grid-template-columns:minmax(0,420px) 1fr;gap:32px;align-items:center}
+@media (max-width:860px){.player{grid-template-columns:1fr}}
+.stage{position:relative;aspect-ratio:9/16;width:100%;max-height:78vh;border-radius:22px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25);background:#0b1020;margin:0 auto}
+.stage canvas{width:100%;height:100%;display:block}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;justify-content:center}
+.yir-side h2{margin-top:0}
+.dots{display:flex;gap:6px;justify-content:center;margin-top:12px}.dots i{width:7px;height:7px;border-radius:50%;background:var(--line);cursor:pointer}.dots i.on{background:var(--accent)}
+
 :root{color-scheme:light;
   --bg:#f6f5f1;--surface-1:#fcfcfb;--surface-2:#efeee9;--line:#dcdad3;
   --text:#0b0b0b;--text-2:#52514e;--muted:#7a7873;--accent:#2a78d6;--warn:#b54708;--grid:#e7e5df;
@@ -128,8 +139,9 @@ const lvShare=id=>(D.levels.find(c=>c.id===id)||{share:0}).share;
 const notCode=share('steering')+share('research')+share('writing')+share('review')+share('infra');
 
 let h='';
-h+='<nav><div class="wrap"><b>retro</b><a href="#tasks">'+T('Tasks','Задачи')+'</a><a href="#judgement">'+T('Judgement','Уровень')+'</a><a href="#frustration">'+T('Frustration','Недовольство')+'</a><a href="#time">'+T('Over time','Во времени')+'</a><a href="#lessons">'+T('Lessons','Уроки')+'</a><a href="#share">'+T('Share card','Карточка')+'</a><span class="sp"></span><button class="btn" id="priv">'+T('Share mode','Режим для публикации')+'</button><button class="btn" id="theme">◐</button></div></nav>';
+h+='<nav><div class="wrap"><b>hodman retro</b>'+(D.yir?'<a href="#yir">'+T('Year in Review','Итоги года')+'</a>':'')+'<a href="#tasks">'+T('Tasks','Задачи')+'</a><a href="#judgement">'+T('Judgement','Уровень')+'</a><a href="#frustration">'+T('Frustration','Недовольство')+'</a><a href="#time">'+T('Over time','Во времени')+'</a><a href="#lessons">'+T('Lessons','Уроки')+'</a><a href="#share">'+T('Share card','Карточка')+'</a><span class="sp"></span><button class="btn" id="priv">'+T('Share mode','Режим для публикации')+'</button><button class="btn" id="theme">◐</button></div></nav>';
 
+h+='<div id="yir-slot"></div>';
 h+='<header class="hero wrap"><div class="kicker">'+esc(D.period.label)+' · '+esc(D.period.from)+' — '+esc(D.period.to)+'</div>';
 h+='<h1>'+T(pct(top?top.share:0)+' of what you ask agents is '+cat(top?.id).toLowerCase(), cat(top?.id)+' — '+pct(top?top.share:0)+' того, что вы просите у агентов')+'</h1>';
 h+='<p class="lede">'+T('Only '+pct(share('build'))+' of your requests are new features. '+pct(lvShare('open'))+' need the agent’s own judgement, and in '+pct(D.frustration.rate)+' you were correcting it.','Новые функции — только '+pct(share('build'))+' запросов. Собственного суждения агента требуют '+pct(lvShare('open'))+', а в '+pct(D.frustration.rate)+' вы его поправляли.')+'</p>';

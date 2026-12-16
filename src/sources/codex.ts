@@ -68,6 +68,11 @@ export function readCodex(root = codexRoot()): AgentRequest[] {
         model = p.model;
         continue;
       }
+      if (rec.type === "response_item" && (p.type === "function_call" || p.type === "custom_tool_call" || p.type === "local_shell_call")) {
+        const last = out[out.length - 1];
+        if (last && last.sessionId === sessionId) last.steps = (last.steps ?? 0) + 1;
+        continue;
+      }
       if (rec.type !== "response_item" || p.type !== "message") continue;
       const text = (p.content ?? []).map((c) => c.text ?? "").join("\n");
       if (p.role === "assistant") {
@@ -91,6 +96,7 @@ export function readCodex(root = codexRoot()): AgentRequest[] {
         prevReply: tail(lastReply, 400),
         afterInterrupt: interrupted,
         model,
+        steps: 0,
       });
       interrupted = false;
     }

@@ -15,6 +15,10 @@ export type AnalyzerKind = "claude" | "codex" | "ollama" | "openai";
 export type AnalyzerConfig = {
   kind: AnalyzerKind;
   model?: string;
+  /** Reasoning effort for claude (--effort) and codex (model_reasoning_effort). */
+  effort?: string;
+  /** Human-readable name for the wizard and the report. */
+  label?: string;
   /** OpenAI-compatible base URL, e.g. https://api.deepseek.com/v1 */
   baseUrl?: string;
   /** Name of the env var holding the API key for the openai analyzer. */
@@ -78,15 +82,16 @@ function parseJsonLoose(text: string): unknown {
   }
 }
 
-function claudeAnalyzer(model = "haiku"): Analyzer {
+function claudeAnalyzer(model = "haiku", effort?: string, label?: string): Analyzer {
   return {
-    label: `Claude Code (${model})`,
+    label: label ?? `Claude Code (${model}${effort ? `, ${effort}` : ""})`,
     async complete(system, user, schema) {
       const out = await run(
         "claude",
         [
           "-p",
           "--model", model,
+          ...(effort ? ["--effort", effort] : []),
           "--output-format", "json",
           "--tools", "",
           "--no-session-persistence",
@@ -105,9 +110,9 @@ function claudeAnalyzer(model = "haiku"): Analyzer {
   };
 }
 
-function codexAnalyzer(model?: string): Analyzer {
+function codexAnalyzer(model?: string, effort?: string, label?: string): Analyzer {
   return {
-    label: `Codex${model ? ` (${model})` : ""}`,
+    label: label ?? `Codex${model ? ` (${model}${effort ? `, ${effort}` : ""})` : ""}`,
     async complete(system, user, schema) {
       const dir = fs.mkdtempSync(path.join(scratchDir(), "codex-"));
       const schemaFile = path.join(dir, "schema.json");
@@ -115,6 +120,7 @@ function codexAnalyzer(model?: string): Analyzer {
       fs.writeFileSync(schemaFile, JSON.stringify(schema));
       const args = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-C", dir, "--output-schema", schemaFile, "-o", outFile];
       if (model) args.push("-m", model);
+      if (effort) args.push("-c", `model_reasoning_effort="${effort}"`);
       args.push("-");
       try {
         await run("codex", args, `${system}\n\n${user}`, dir);
@@ -184,9 +190,9 @@ function openaiAnalyzer(cfg: AnalyzerConfig): Analyzer {
 export function createAnalyzer(cfg: AnalyzerConfig): Analyzer {
   switch (cfg.kind) {
     case "claude":
-      return claudeAnalyzer(cfg.model);
+      return claudeAnalyzer(cfg.model, cfg.effort, cfg.label);
     case "codex":
-      return codexAnalyzer(cfg.model);
+      return codexAnalyzer(cfg.model, cfg.effort, cfg.label);
     case "ollama":
       return ollamaAnalyzer(cfg.model);
     case "openai":

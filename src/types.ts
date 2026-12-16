@@ -15,9 +15,11 @@ export type AgentRequest = {
   /** The human stopped the agent right before this message. */
   afterInterrupt: boolean;
   model: string | null;
+  /** Actions (tool calls, commands, edits) the agent took in response, until the next human message. Null when the source does not record them. */
+  steps: number | null;
 };
 
-export type AgentId = "claude-code" | "codex";
+export type AgentId = "claude-code" | "codex" | "cline" | "cursor" | "copilot" | "chatgpt" | "claude-ai";
 
 export type CategoryId =
   | "build"

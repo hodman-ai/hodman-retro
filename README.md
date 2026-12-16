@@ -1,12 +1,19 @@
-# hodman-retro
+# hodman retro
 
-**Your agents repeat the same mistakes. Retro finds them, writes the rule, and measures next week whether it worked — locally, with your own model.**
+**Your year with AI agents — a Year in Review story, slides and an Instagram video, analyzed locally by your own model.**
 
 ```sh
 npx hodman-retro
 ```
 
-Retro reads the history your coding agents already keep on your machine, classifies every message you wrote with **your own model** (your Claude Code or Codex subscription, Ollama, or any OpenAI-compatible key), and opens a single HTML report:
+A short wizard:
+
+1. **Period** — this year (Year in Review), the last 12 months, or all time.
+2. **Sources** — everything found on your computer: Claude Code, Codex, Cline / Roo / Kilo, Cursor, GitHub Copilot; plus ChatGPT and Claude.ai exports with `--import`.
+3. **Model** — your own: Claude Opus 5.5 / Sonnet / Haiku through your Claude Code, GPT-6.3 Astra / Luna through your Codex (ChatGPT subscription), or a local Ollama model. Strong models also write the story and edit the video.
+4. **Video** — a 9:16 MP4 for Instagram, recorded in your own headless Chrome.
+
+You get a single HTML file with the **Year in Review** player (slides, archetype, download video / slide PNG) and the detailed retro below it:
 
 - **Task character:** new features, small edits, debugging, review, architecture, environment & deploy, research, data, writing, steering the agent.
 - **How much judgement:** routine (narrow, explicit, easy to check), scoped, or open-ended.
@@ -28,17 +35,24 @@ It starts your own Claude Code or Codex next to the classified dataset.
 
 | Agent | History it reads |
 |---|---|
-| Claude Code (CLI, IDE, desktop, Hodman Desktop) | `~/.claude/projects/**/*.jsonl` |
-| Codex (CLI, IDE extension, desktop) | `~/.codex/sessions/**/*.jsonl[.zst]` |
+| Claude Code (CLI, IDE, desktop app, Hodman Desktop) | `~/.claude/projects/**/*.jsonl` |
+| Codex (CLI, VS Code extension, desktop app) | `~/.codex/sessions/**/*.jsonl[.zst]` |
+| Cline, Roo Code, Kilo Code (VS Code, Cursor, Windsurf) | `<editor>/User/globalStorage/<extension>/tasks` |
+| Cursor (Composer / Agent) | `Cursor/User/globalStorage/state.vscdb` |
+| GitHub Copilot Chat (VS Code) | `Code/User/workspaceStorage/*/chatSessions` |
+| ChatGPT, Claude.ai (browser) | official data export, `--import <folder>` |
 
-Cursor, OpenCode, Gemini CLI and more are planned — see *Add your agent* below.
+OpenCode, Gemini CLI, Antigravity, Windsurf and Aider are next — see *Add your agent* below.
+
+**Agent autonomy** — how many actions (tool calls, commands, edits) the agent took per message you wrote — is measured straight from the logs, without any model, and shown month by month and per model.
 
 ## Privacy
 
 - Your transcripts stay on your machine. The only network calls go to the model **you** choose.
 - Retro runs `claude -p` / `codex exec` as you, with no tools and without saving sessions. It never reads or reuses your login tokens.
 - Obvious secrets (API keys, tokens, emails, `password=…`) are masked before anything is cached or sent.
-- No telemetry. Cache and data live in `~/.hodman-retro`; delete the folder to forget everything.
+- No telemetry. Messages, classifications, rules and stories live in a local SQLite database, `~/.hodman-retro/retro.db`; re-runs only analyze new messages. Delete the folder to forget everything.
+- The Year in Review slides, share card and video use only aggregates — no messages, no project names. Every frame carries a small © hodman retro mark.
 - **Share mode** in the report hides quotes, examples and project names before you take screenshots.
 
 ## Weekly retro
@@ -49,16 +63,19 @@ npx hodman-retro --since 7d
 
 Run it on Fridays (or schedule it). Classifications are cached, so only new messages hit the model.
 
-## Options
+## Options (skip the wizard with `-y`)
 
 ```
---since <7d|30d|90d|YYYY-MM-DD|all>     period (default: all)
---lang <en|ru>                          report language
---analyzer <claude|codex|ollama|openai> default: the first one available
---model <name>                          claude: haiku · ollama: qwen3:8b
+--period <year|12m|all>                 default: year
+--since <7d|30d|YYYY-MM-DD>             custom period
+--sources claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai
+--import <path>                         ChatGPT / Claude.ai export (folder or conversations.json), repeatable
+--analyzer <claude|codex|ollama|openai> --model <name> --effort <low|medium|high>
+                                        e.g. --analyzer codex --model gpt-6.3-astra --effort medium
 --base-url <url> --api-key-env <VAR>    for --analyzer openai, e.g. DeepSeek:
                                         --base-url https://api.deepseek.com/v1 --model deepseek-chat --api-key-env DEEPSEEK_API_KEY
---agents claude-code,codex              sources to read
+--lang <en|ru>                          report language
+--no-video                              skip the MP4 export
 --limit <n>                             only the latest n messages (quick try)
 --no-rules  --no-open  -y
 ```
