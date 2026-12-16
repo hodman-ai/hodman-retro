@@ -34,7 +34,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/hodman-ai/retro"
+    "url": "https://github.com/hodman-ai/hodman-retro"
   },
   "homepage": "https://hodman.ai/?utm_source=github&utm_medium=readme&utm_campaign=retro",
   "devDependencies": {

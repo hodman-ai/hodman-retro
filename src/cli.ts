@@ -44,7 +44,7 @@ Options (skip the wizard with -y):
   --no-rules  --no-open  -y
 
 Your transcripts stay on your machine; only the model you choose sees them.
-Data: ~/.hodman-retro/retro.db (SQLite).  © hodman retro · github.com/hodman-ai/retro`;
+Data: ~/.hodman-retro/retro.db (SQLite).  © hodman retro · github.com/hodman-ai/hodman-retro`;
 
 function customSince(v: string): Period {
   const m = /^(\d+)d$/.exec(v);
@@ -234,7 +234,7 @@ async function main() {
       console.log(`  Video:  ${(e as Error).message}`);
     }
   }
-  console.log(`\n  Talk to your history: hodman-retro chat\n  © hodman retro · github.com/hodman-ai/retro\n`);
+  console.log(`\n  Talk to your history: hodman-retro chat\n  © hodman retro · github.com/hodman-ai/hodman-retro\n`);
   if (!values["no-open"]) openFile(out);
   return 0;
 }
