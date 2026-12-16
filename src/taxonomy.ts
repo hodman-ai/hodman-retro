@@ -1,3 +1,4 @@
+import { languageName } from "./lang.js";
 import type { CategoryId, LevelId } from "./types.js";
 
 /**
@@ -83,7 +84,7 @@ export const CLASSIFIER_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-export function rulesSystemPrompt(lang: "en" | "ru"): string {
+export function rulesSystemPrompt(lang: string): string {
   return [
     "You help a person improve the instructions they give their AI coding agents (CLAUDE.md / AGENTS.md).",
     "You get moments where the person corrected or was irritated by the agent, with the end of the agent's previous reply.",
@@ -91,7 +92,7 @@ export function rulesSystemPrompt(lang: "en" | "ru"): string {
     "Find recurring patterns (at least 2 moments each) and write 3–7 short, concrete rules the person could add to the agent instructions so these moments stop happening.",
     "A rule is an instruction to the agent, imperative, one or two sentences, no project secrets or personal names.",
     "For each rule give: why (one sentence about the pattern), category (one of the given ids), evidence (ids of the moments).",
-    `Write rule and why in ${lang === "ru" ? "Russian" : "English"}.`,
+    `Write rule and why in ${languageName(lang)}.`,
   ].join("\n");
 }
 

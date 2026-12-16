@@ -7,6 +7,7 @@ import { parseArgs } from "node:util";
 import { checkAccess, createAnalyzer, homeRelative, type AnalyzerKind } from "./analyzer.js";
 import { runChat } from "./chat.js";
 import { classifyAll, pendingCount } from "./classify.js";
+import { detectLanguage, languageName, uiLang } from "./lang.js";
 import { modelOptions, type ModelOption } from "./models.js";
 import { renderReport } from "./report.js";
 import { suggestRules } from "./rules.js";
@@ -36,7 +37,7 @@ Options (skip the wizard with -y):
   --import <path>                   ChatGPT / Claude.ai export folder or conversations.json (repeatable)
   --analyzer <claude|codex|ollama|openai>  --model <name>  --effort <low|medium|high>
   --base-url <url> --api-key-env <VAR>     for --analyzer openai (DeepSeek, OpenRouter, LiteLLM…)
-  --lang <en|ru>                    report language (default: from $LANG)
+  --lang <code>                     report language, e.g. en, ru, es (default: the language you write to agents in)
   --video / --no-video              export the Instagram video with your Chrome (default: on)
   --limit <n>                       only the latest n messages (quick try)
   --concurrency <n>                 parallel model calls (default 4)
@@ -98,7 +99,10 @@ async function main() {
     },
   });
   const command = positionals[0] ?? "report";
-  const lang: "en" | "ru" = (values.lang ?? (process.env.LANG ?? "").slice(0, 2)) === "ru" ? "ru" : "en";
+  const envLang = (process.env.LANG ?? "").slice(0, 2).toLowerCase();
+  // Before sources are read (help, chat, adopt) only the flag and the environment are known.
+  let contentLang = values.lang ?? (envLang || "en");
+  let lang = uiLang(contentLang);
 
   if (values.help || command === "help") {
     console.log(HELP);
@@ -127,6 +131,12 @@ async function main() {
   process.stdout.write("  Looking for your agent history…\r");
   const sources = discoverSources(values.import ?? []);
   process.stdout.write("\r\x1b[K");
+  if (!values.lang) {
+    const detected = detectLanguage(sources.flatMap((s) => s.requests));
+    if (detected) contentLang = detected;
+  }
+  lang = uiLang(contentLang);
+  console.log(`  Language: ${languageName(contentLang)}${values.lang ? "" : " — detected from your messages, change with --lang"}\n`);
   let period: Period = values.since ? customSince(values.since) : (periods(lang).find((p) => p.id === values.period) ?? periods(lang)[0]);
   let enabled = new Set(values.sources ? values.sources.split(",").map((s) => s.trim()) : sources.map((s) => s.agent));
 
@@ -203,7 +213,7 @@ async function main() {
   if (!values["no-rules"]) {
     process.stdout.write("  writing lessons for your agents…\n");
     try {
-      const fresh = await suggestRules(items, analyzer, lang);
+      const fresh = await suggestRules(items, analyzer, contentLang);
       if (fresh.length) {
         saveRules(fresh);
         rules = fresh;
@@ -217,7 +227,7 @@ async function main() {
   let story = templateStory(stats, lang);
   process.stdout.write(`  writing your story${option.director ? " and editing the video" : ""}…\n`);
   try {
-    story = await writeStory(stats, analyzer, lang, option.director);
+    story = await writeStory(stats, analyzer, contentLang, option.director);
     saveStory(analyzer.label, period.label, story);
   } catch (e) {
     console.error(`  story failed, using a plain template: ${(e as Error).message.slice(0, 160)}`);

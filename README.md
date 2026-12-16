@@ -74,7 +74,7 @@ Run it on Fridays (or schedule it). Classifications are cached, so only new mess
                                         e.g. --analyzer codex --model gpt-6.3-astra --effort medium
 --base-url <url> --api-key-env <VAR>    for --analyzer openai, e.g. DeepSeek:
                                         --base-url https://api.deepseek.com/v1 --model deepseek-chat --api-key-env DEEPSEEK_API_KEY
---lang <en|ru>                          report language
+--lang <code>                           report language (default: the language you write to agents in)
 --no-video                              skip the MP4 export
 --limit <n>                             only the latest n messages (quick try)
 --no-rules  --no-open  -y

@@ -1,4 +1,5 @@
 import type { Analyzer } from "./analyzer.js";
+import { languageName, uiLang } from "./lang.js";
 import { CATEGORIES } from "./taxonomy.js";
 import type { YearStats } from "./yir.js";
 
@@ -49,7 +50,7 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
-function system(lang: "en" | "ru", direct: boolean): string {
+function system(lang: string, direct: boolean): string {
   return [
     "You write a 'Year in Review' story, like Spotify Wrapped, about how a person worked with AI coding agents.",
     "You get only aggregate facts as JSON. Every number you mention must come from the facts; never invent numbers, names or projects.",
@@ -59,7 +60,7 @@ function system(lang: "en" | "ru", direct: boolean): string {
     direct
       ? "video: you are also the editor of a 20–30 second vertical Instagram video built from these slides. Pick 6–9 scenes in the most engaging order (hook first), 2–4 seconds each, and a caption ≤ 50 characters for each that lands the point."
       : "video: 8 scenes in slide order, 3 seconds each, caption = a short version of the headline.",
-    `Write in ${lang === "ru" ? "Russian" : "English"}.`,
+    `Write in ${languageName(lang)}.`,
   ].join("\n");
 }
 
@@ -96,15 +97,16 @@ function facts(s: YearStats) {
   };
 }
 
-export async function writeStory(stats: YearStats, analyzer: Analyzer, lang: "en" | "ru", direct: boolean): Promise<Story> {
+export async function writeStory(stats: YearStats, analyzer: Analyzer, lang: string, direct: boolean): Promise<Story> {
+  const ui = uiLang(lang);
   const out = (await analyzer.complete(system(lang, direct), JSON.stringify(facts(stats), null, 1), SCHEMA)) as Omit<Story, "author">;
-  const slides = SLIDE_IDS.map((id) => out.slides?.find((s) => s.id === id) ?? templateStory(stats, lang).slides.find((s) => s.id === id)!);
+  const slides = SLIDE_IDS.map((id) => out.slides?.find((s) => s.id === id) ?? templateStory(stats, ui).slides.find((s) => s.id === id)!);
   const scenes = (out.video?.scenes ?? []).filter((sc) => SLIDE_IDS.includes(sc.slide)).map((sc) => ({ ...sc, seconds: Math.min(5, Math.max(2, Number(sc.seconds) || 3)) }));
   return {
-    archetype: out.archetype || templateStory(stats, lang).archetype,
+    archetype: out.archetype || templateStory(stats, ui).archetype,
     archetypeLine: out.archetypeLine || "",
     slides,
-    video: { scenes: scenes.length >= 4 ? scenes : templateStory(stats, lang).video.scenes },
+    video: { scenes: scenes.length >= 4 ? scenes : templateStory(stats, ui).video.scenes },
     author: analyzer.label,
   };
 }

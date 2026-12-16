@@ -6,7 +6,7 @@ import { CATEGORIES, RULES_SCHEMA, rulesSystemPrompt } from "./taxonomy.js";
 import type { CategoryId, ClassifiedRequest, Rule } from "./types.js";
 
 /** Ask the analyzer for rules grounded in the frustrated moments of the period. */
-export async function suggestRules(items: ClassifiedRequest[], analyzer: Analyzer, lang: "en" | "ru"): Promise<Rule[]> {
+export async function suggestRules(items: ClassifiedRequest[], analyzer: Analyzer, lang: string): Promise<Rule[]> {
   const moments = items
     .filter((r) => r.frustration > 0)
     .sort((a, b) => b.ts.localeCompare(a.ts))
