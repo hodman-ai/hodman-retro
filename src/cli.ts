@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { createAnalyzer, homeRelative, type AnalyzerKind } from "./analyzer.js";
+import { checkAccess, createAnalyzer, homeRelative, type AnalyzerKind } from "./analyzer.js";
 import { runChat } from "./chat.js";
 import { classifyAll, pendingCount } from "./classify.js";
 import { modelOptions, type ModelOption } from "./models.js";
@@ -180,6 +180,13 @@ async function main() {
   }
   saveMessages(requests);
   const analyzer = createAnalyzer({ ...option, label: option.label || undefined });
+  process.stdout.write(`  checking access to ${analyzer.label}…`);
+  const denied = await checkAccess(analyzer);
+  if (denied) {
+    console.error(`\n  ${analyzer.label} is not available: ${denied}\n  Pick another model (run the wizard again) or log in to the CLI.`);
+    return 1;
+  }
+  process.stdout.write(" ok\n");
   const pending = pendingCount(requests);
   console.log(`  ${requests.length.toLocaleString("en-US")} messages · ${pending.toLocaleString("en-US")} to analyze with ${analyzer.label}`);
 

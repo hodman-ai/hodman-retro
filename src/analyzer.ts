@@ -187,6 +187,23 @@ function openaiAnalyzer(cfg: AnalyzerConfig): Analyzer {
   };
 }
 
+/** One tiny call before a long run: catches a missing login or a model the account cannot use. */
+export async function checkAccess(analyzer: Analyzer): Promise<string | null> {
+  try {
+    await analyzer.complete("Reply with JSON only.", 'Return {"ok": true}.', {
+      type: "object",
+      properties: { ok: { type: "boolean" } },
+      required: ["ok"],
+      additionalProperties: false,
+    });
+    return null;
+  } catch (e) {
+    const msg = (e as Error).message;
+    const m = /"message":"([^"]+)"/.exec(msg);
+    return (m ? m[1] : msg).slice(0, 240);
+  }
+}
+
 export function createAnalyzer(cfg: AnalyzerConfig): Analyzer {
   switch (cfg.kind) {
     case "claude":
