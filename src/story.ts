@@ -117,7 +117,7 @@ export function templateStory(s: YearStats, lang: "en" | "ru"): Story {
     { id: "rhythm", headline: T(`Peak hour: ${s.peakHour}:00`, `Пиковый час: ${s.peakHour}:00`), sub: T(`Longest streak: ${s.longestStreak} days in a row`, `Самая длинная серия: ${s.longestStreak} дней подряд`) },
     { id: "agents", headline: s.agents.map((a) => a.label).slice(0, 3).join(" · "), sub: s.switches.length ? T(`Switched to ${s.switches[s.switches.length - 1].to} in ${s.switches[s.switches.length - 1].month}`, `В ${s.switches[s.switches.length - 1].month} перешли на ${s.switches[s.switches.length - 1].to}`) : "" },
     { id: "tasks", headline: T(`Mostly: ${topName}`, `Чаще всего: ${topName}`), sub: "" },
-    { id: "mood", headline: T("Fewer corrections with every model", "С каждой моделью — меньше поправок"), sub: s.mood.map((m) => `${m.name} ${Math.round(m.correctionRate * 100)}%`).join(" → ") },
+    { id: "mood", headline: T("Corrections by model", "Поправки по моделям"), sub: s.mood.map((m) => `${m.name} ${Math.round(m.correctionRate * 100)}%`).join(" → ") },
     { id: "models", headline: s.models[0]?.name ?? "", sub: s.models.slice(1, 4).map((m) => m.name).join(" · ") },
     { id: "corrections", headline: T(`You corrected agents ${s.corrections} times`, `Вы поправляли агентов ${s.corrections} раз`), sub: T(`and stopped them ${s.interrupts} times`, `и останавливали ${s.interrupts} раз`) },
     { id: "archetype", headline: T("The Builder", "Строитель"), sub: "" },

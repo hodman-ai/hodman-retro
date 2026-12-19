@@ -60,6 +60,7 @@ export function readCodex(root = codexRoot()): AgentRequest[] {
       const p = rec.payload;
       if (!p) continue;
       if (rec.type === "session_meta") {
+        if (p.cwd?.includes(".hodman-retro")) break;
         if (p.id) sessionId = p.id;
         if (p.cwd) project = path.basename(p.cwd);
         continue;

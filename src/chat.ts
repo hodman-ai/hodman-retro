@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { hasCommand } from "./analyzer.js";
+import { writePrivate } from "./private.js";
 import { chatDir } from "./store.js";
 import { ROLES, STARTS, TYPES } from "./taxonomy.js";
 
@@ -32,18 +33,18 @@ export function runChat(lang: "en" | "ru", prefer?: "claude" | "codex"): number 
   const dir = chatDir();
   const data = path.join(dir, "requests.jsonl");
   if (!fs.existsSync(data)) {
-    console.error("No analyzed data yet. Run `hodman-retro` first.");
+    console.error("No analyzed data yet. Run `hodman-retro --save-chat` first.");
     return 1;
   }
-  fs.writeFileSync(path.join(dir, "CLAUDE.md"), GUIDE(lang));
-  fs.writeFileSync(path.join(dir, "AGENTS.md"), GUIDE(lang));
-  const agent = prefer ?? (hasCommand("claude") ? "claude" : hasCommand("codex") ? "codex" : null);
-  if (!agent) {
-    console.error(`Neither claude nor codex is installed. Open ${dir} with any agent: the data and instructions are there.`);
+  writePrivate(path.join(dir, "CLAUDE.md"), GUIDE(lang));
+  writePrivate(path.join(dir, "AGENTS.md"), GUIDE(lang));
+  const agent = prefer;
+  if (!agent || !["claude", "codex"].includes(agent) || !hasCommand(agent)) {
+    console.error(`Choose an installed --with claude or --with codex.`);
     return 1;
   }
   const opening = lang === "ru" ? "Привет! Что ты видишь в моей истории? Дай 3 самых интересных наблюдения." : "Hi! What do you see in my history? Give me the 3 most interesting observations.";
   console.log(`Starting ${agent} in ${dir}\n`);
-  const r = spawnSync(agent, [opening], { cwd: dir, stdio: "inherit" });
-  return r.status ?? 0;
+  const r = spawnSync(agent, agent === "codex" ? ["-s", "read-only", opening] : ["--tools", "Read", "--strict-mcp-config", "--setting-sources", "", opening], { cwd: dir, stdio: "inherit" });
+  return r.status ?? 1;
 }

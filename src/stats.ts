@@ -172,7 +172,7 @@ export function buildReport(items: ClassifiedRequest[], opts: { lang: "en" | "ru
     const tot = win.reduce((s, m) => s + m.total, 0);
     return tot ? win.reduce((s, m) => s + (m.byType[t] ?? 0), 0) / tot : 0;
   };
-  const changes = topTypes
+  const changes = (solid.length >= 6 ? topTypes : [])
     .slice(0, 12)
     .map((t) => ({ type: t, from: share(firstWin, t), to: share(lastWin, t), series: months.map((m) => (m.total ? (m.byType[t] ?? 0) / m.total : 0)) }))
     .sort((a, b) => Math.abs(b.to - b.from) - Math.abs(a.to - a.from));
@@ -285,7 +285,7 @@ export function buildReport(items: ClassifiedRequest[], opts: { lang: "en" | "ru
     totals: {
       messages: n,
       sessions: new Set(sorted.map((r) => r.sessionId)).size,
-      episodes: eps.length,
+      episodes: Object.values(target.overall).reduce((a, b) => a + b, 0),
       projects: new Set(sorted.map((r) => r.project)).size,
       activeDays: days.size,
       agents: [...new Set(sorted.map((r) => AGENT_LABELS[r.agent as AgentId] ?? r.agent))],

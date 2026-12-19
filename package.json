@@ -1,7 +1,7 @@
 {
   "name": "hodman-retro",
-  "version": "0.1.0",
-  "description": "A local, open-source retro of your work with coding agents (Claude Code, Codex): task character, frustration, lessons for your agents — analyzed by your own model.",
+  "version": "0.3.0",
+  "description": "Your year with AI agents: work patterns, corrections, praise, interactive HTML and video, analyzed by your chosen model.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -34,9 +34,9 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/hodman-ai/hodman-retro"
+    "url": "git+https://github.com/hodman-ai/hodman-retro.git"
   },
-  "homepage": "https://hodman.ai/?utm_source=github&utm_medium=readme&utm_campaign=retro",
+  "homepage": "https://github.com/hodman-ai/hodman-retro#readme",
   "devDependencies": {
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { ReportData } from "./stats.js";
 import { ROLES, STARTS, TYPES } from "./taxonomy.js";
 import { YIR_SCRIPT } from "./yir-client.js";
@@ -7,7 +8,9 @@ import { YIR_SCRIPT } from "./yir-client.js";
  * embedded as JSON and rendered by a small inline script, so the file can be opened anywhere,
  * screenshotted for posts, or published as a static page.
  */
-export function renderReport(data: ReportData): string {
+export function renderReport(data: ReportData, examples = false): string {
+  const nonce = randomBytes(18).toString("base64");
+  if (!examples) data = { ...data, examples: { byWeek: {}, byType: {}, corrections: {}, praise: {} } };
   const pick = (o: Record<string, { en: string; ru: string }>) => Object.fromEntries(Object.entries(o).map(([id, c]) => [id, { en: c.en, ru: c.ru }]));
   const labels = { categories: pick(TYPES), roles: pick(ROLES), starts: pick(STARTS) };
   const json = JSON.stringify({ data, labels }).replace(/</g, "\\u003c");
@@ -16,6 +19,8 @@ export function renderReport(data: ReportData): string {
 <html lang="${data.lang}">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · hodman retro</title>
 <style>${CSS}</style>
@@ -23,8 +28,8 @@ export function renderReport(data: ReportData): string {
 <body>
 <script type="application/json" id="retro-data">${json}</script>
 <div id="app"></div>
-<script>${SCRIPT}</script>
-<script>${YIR_SCRIPT}</script>
+<script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">${YIR_SCRIPT}</script>
 </body>
 </html>
 `;
@@ -107,7 +112,7 @@ const OC={first:'#1baf7a',second:'#f59e0b',long:'#e5484d'};
 let wmode='count',hl=null;
 
 let h='';
-h+='<nav><div class="wrap"><b>hodman retro</b><a href="#year">'+T('Your year','Год')+'</a><a href="#change">'+T('What changed','Что изменилось')+'</a><a href="#models">'+T('Models','Модели')+'</a><a href="#tasks">'+T('How you set tasks','Постановка задач')+'</a><a href="#mood">'+T('Mood','Настроение')+'</a><a href="#time">'+T('Your time','Ваше время')+'</a><a href="#yir">'+T('Share','Поделиться')+'</a><span class="sp"></span><button class="btn" id="priv">'+T('Share mode','Режим публикации')+'</button><button class="btn" id="theme">◐</button></div></nav>';
+h+='<nav><div class="wrap"><b>hodman retro</b><a href="#year">'+T('Your year','Год')+'</a><a href="#change">'+T('What changed','Что изменилось')+'</a><a href="#models">'+T('Models','Модели')+'</a><a href="#tasks">'+T('How you set tasks','Постановка задач')+'</a><a href="#mood">'+T('Mood','Настроение')+'</a><a href="#time">'+T('Your time','Ваше время')+'</a><a href="#yir">'+T('Share','Поделиться')+'</a><span class="sp"></span><button class="btn" id="priv">'+T('Hide examples','Скрыть примеры')+'</button><button class="btn" id="theme">◐</button></div></nav>';
 
 // 1. Hero + year map
 const top=D.changes[0];
@@ -118,23 +123,23 @@ h+='<div class="kpis">'+[[fmt(D.totals.messages),T('messages to agents','соо�
 h+='<div class="wrap"><div class="card"><div class="row"><b>'+T('What you asked agents to do, week by week','Что вы поручали агентам, по неделям')+'</b><span class="sp"></span><span class="seg"><button class="btn on" data-wm="count">'+T('Count','Количество')+'</button><button class="btn" data-wm="share">'+T('Share','Доля')+'</button></span></div><div id="weekly"></div><div class="legend" id="wlegend"></div><div class="panel private" id="wpanel" hidden></div></div></div>';
 
 // 2. What changed
-h+='<section id="change"><div class="wrap"><div class="num">'+T('What changed','Что изменилось')+'</div><h2>'+changeHeadline()+'</h2><p class="sub">'+T('Share of each kind of work in the first three months vs the last three','Доля каждого вида работ в первые три месяца и в последние три')+' ('+esc(D.changeWindow.from)+' → '+esc(D.changeWindow.to)+')</p><div class="grid3">'+D.changes.slice(0,6).map(miniCard).join('')+'</div></div></section>';
+if(D.changes.length)h+='<section id="change"><div class="wrap"><div class="num">'+T('What changed','Что изменилось')+'</div><h2>'+changeHeadline()+'</h2><p class="sub">'+T('First vs last three months with 30+ messages','Первые и последние три месяца с 30+ сообщениями')+' ('+esc(D.changeWindow.from)+' → '+esc(D.changeWindow.to)+')</p><div class="grid3">'+D.changes.slice(0,6).map(miniCard).join('')+'</div></div></section>';
 
 // 3. By model
-h+='<section id="models"><div class="wrap"><div class="num">'+T('Models','Модели')+'</div><h2>'+T('What each model worked on','Чем занималась каждая модель')+'</h2><p class="sub">'+T('Models in the order you used them. Bars show the mix of work for each.','Модели — в порядке, в котором вы ими пользовались. Полоса — из чего состояла их работа.')+'</p><div class="card">'+modelBars()+'<div class="legend">'+KEYS.map(k=>'<span><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</span>').join('')+'</div></div></div></section>';
+h+='<section id="models"><div class="wrap"><div class="num">'+T('Models','Модели')+'</div><h2>'+T('What each model worked on','Чем занималась каждая модель')+'</h2><p class="sub">'+T('Models with 50+ messages, by median usage date. Bars show the mix of work for each.','Модели с 50+ сообщениями, по медианной дате использования. Полоса — из чего состояла их работа.')+'</p><div class="card">'+modelBars()+'<div class="legend">'+KEYS.map(k=>'<span><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</span>').join('')+'</div></div></div></section>';
 
 // 4. How you set tasks + target
 const so=D.starts.overall,soT=sum(so);const tgt=D.target.overall;const known=tgt.first+tgt.second+tgt.long;
 h+='<section id="tasks"><div class="wrap"><div class="num">'+T('How you set tasks','Как вы ставили задачи')+'</div>';
-h+='<h2>'+(known?T(pct(tgt.first/known)+' of tasks hit your vision on the first try',pct(tgt.first/known)+' задач агент сделал так, как вы хотели, с первого раза'):'')+'</h2>';
+h+='<h2>'+(known?T(pct(tgt.first/known)+' of observed tasks had no follow-up edits',pct(tgt.first/known)+' задач с продолжением — без уточнений и поправок'):'')+'</h2>';
 h+='<p class="sub">'+T('A task starts with a new request and runs until the next one. “First try” — no refinements or corrections; “second” — one round; “long” — two or more.','Задача — от новой просьбы до следующей. «С первого раза» — без уточнений и поправок, «со второй» — один круг, «долго» — два и больше.')+' '+T('Tasks with no reply afterwards are not counted as hits: ','Задачи без ответа после них не считаем попаданием: ')+fmt(tgt.unknown)+'.</p>';
 h+='<div class="grid2"><div class="card"><b>'+T('How tasks were set','Как ставились задачи')+'</b><div style="margin-top:12px">'+Object.keys(L.starts).map(k=>barRow(st(k),(so[k]||0)/(soT||1),startCol(k),fmt(so[k]||0))).join('')+'</div><div style="margin-top:18px"><b>'+T('By quarter','По кварталам')+'</b>'+quarterStarts()+'</div></div>';
 h+='<div class="card"><b>'+T('Hitting the vision, by how the task was set','Попадание в вижен — по способу постановки')+'</b><div style="margin-top:12px">'+Object.keys(L.starts).map(k=>outcomeRow(st(k),D.target.byStart[k])).join('')+'</div>'+outLegend()+'</div></div>';
-h+='<div class="card" style="margin-top:16px"><div class="row"><b>'+T('Targets: every dot is a task','Мишени: каждая точка — задача')+'</b><span class="sp"></span><span class="seg"><button class="btn on" data-tg="byModel">'+T('By model','По моделям')+'</button><button class="btn" data-tg="byQuarter">'+T('By quarter','По кварталам')+'</button></span></div><div id="targets" style="display:flex;flex-wrap:wrap;gap:18px"></div><p class="note">'+T('Centre — first try, middle ring — second, outer ring — long alignment. Models with fewer than 30 tasks are not shown.','Центр — с первого раза, среднее кольцо — со второй, внешнее — долго притирались. Модели меньше чем с 30 задачами не показаны.')+'</p></div></div></section>';
+h+='<div class="card" style="margin-top:16px"><div class="row"><b>'+T('Targets: up to 160 dots per group','Мишени: до 160 точек на группу')+'</b><span class="sp"></span><span class="seg"><button class="btn on" data-tg="byModel">'+T('By model','По моделям')+'</button><button class="btn" data-tg="byQuarter">'+T('By quarter','По кварталам')+'</button></span></div><div id="targets" style="display:flex;flex-wrap:wrap;gap:18px"></div><p class="note">'+T('Centre — first try, middle ring — second, outer ring — long alignment. Models with fewer than 30 tasks are not shown.','Центр — с первого раза, среднее кольцо — со второй, внешнее — долго притирались. Модели меньше чем с 30 задачами не показаны.')+'</p></div></div></section>';
 
 // 5. Mood
 const mm=D.mood.byModel;
-h+='<section id="mood"><div class="wrap"><div class="num">'+T('Mood','Настроение')+'</div><h2>'+moodHeadline()+'</h2><p class="sub">'+T('Corrections — “no, not like that”, redo requests, irritation. Praise — “great”, “thanks”. Share of your messages.','Поправки — «нет, не так», просьбы переделать, раздражение. Похвала — «отлично», «спасибо». Доля ваших сообщений.')+'</p>';
+h+='<section id="mood"><div class="wrap"><div class="num">'+T('Mood','Настроение')+'</div><h2>'+esc(moodHeadline())+'</h2><p class="sub">'+T('Corrections — “no, not like that”, redo requests, irritation. Praise — “great”, “thanks”. Share of your messages.','Поправки — «нет, не так», просьбы переделать, раздражение. Похвала — «отлично», «спасибо». Доля ваших сообщений.')+'</p>';
 h+='<div class="card"><div class="row"><span class="seg"><button class="btn on" data-mv="month">'+T('By month','По месяцам')+'</button><button class="btn" data-mv="model">'+T('By model','По моделям')+'</button></span><span class="sp"></span><span class="legend" style="margin:0"><span><i class="dot" style="background:var(--bad)"></i>'+T('corrections','поправки')+'</span><span><i class="dot" style="background:var(--good)"></i>'+T('praise','похвала')+'</span></span></div><div id="moodchart"></div><div class="panel private" id="mpanel" hidden></div><p class="note">'+T('Models replaced each other over time: part of the difference is the time and the kind of work, not the model.','Модели сменяли друг друга: часть разницы объясняется временем и задачами, а не моделью.')+'</p></div>';
 h+='<div class="card" style="margin-top:16px"><table><tr><th>'+T('Model','Модель')+'</th><th>'+T('Period','Период')+'</th><th class="n">'+T('Messages','Сообщений')+'</th><th class="n">'+T('Corrections','Поправки')+'</th><th class="n">'+T('Praise','Похвала')+'</th></tr>'+mm.map(m=>'<tr><td><i class="dot" style="background:'+mcol(m.name)+'"></i> '+esc(m.name)+'</td><td class="muted">'+esc(m.from)+' — '+esc(m.to)+'</td><td class="n">'+fmt(m.n)+'</td><td class="n">'+pct(m.corrections/m.n)+'</td><td class="n">'+pct(m.praise/m.n)+'</td></tr>').join('')+'</table></div></div></section>';
 
@@ -142,8 +147,9 @@ h+='<div class="card" style="margin-top:16px"><table><tr><th>'+T('Model','Мод
 h+='<section id="time"><div class="wrap"><div class="num">'+T('Your time','Ваше время')+'</div><h2>'+timeHeadline()+'</h2><p class="sub">'+T('Every sector is an hour of the day; colours are kinds of work.','Каждый сектор — час суток, цвет — вид работы.')+'</p><div class="grid2"><div class="card"><div class="row"><span class="seg"><button class="btn on" data-tm="all">'+T('All','Все')+'</button><button class="btn" data-tm="weekday">'+T('Weekdays','Будни')+'</button><button class="btn" data-tm="weekend">'+T('Weekends','Выходные')+'</button></span></div><div id="clock"></div></div><div class="card"><b>'+T('Days of the week','Дни недели')+'</b>'+weekdayBars()+'<div style="margin-top:18px"><b>'+T('What you do when','Что вы делаете в какое время')+'</b>'+slotTable()+'</div></div></div></div></section>';
 
 h+='<div id="yir-slot"></div>';
-h+='<footer><div class="wrap">© hodman retro · '+T('generated locally, analyzed by','сделано локально, анализ:')+' '+esc(D.analyzer)+' · '+esc(D.generatedAt.slice(0,10))+'<br>'+T('Your messages never left your machine, except for calls to the model you chose.','Ваши сообщения не покидали компьютер — кроме вызовов выбранной вами модели.')+'<br><br><a href="https://github.com/hodman-ai/hodman-retro">github.com/hodman-ai/hodman-retro</a> · by <a href="https://hodman.ai/?utm_source=retro&utm_medium=report&utm_campaign=footer">Hodman</a></div></footer>';
+h+='<footer><div class="wrap">© hodman retro · '+T('generated locally, analyzed by','сделано локально, анализ:')+' '+esc(D.analyzer)+' · '+esc(D.generatedAt.slice(0,10))+'<br>'+T('Review before sharing. Hiding examples does not remove them from this file.','Проверьте отчёт перед публикацией. Скрытие примеров не удаляет их из файла.')+'<br><br><a href="https://github.com/hodman-ai/hodman-retro">github.com/hodman-ai/hodman-retro</a> · by <a href="https://hodman.ai/?utm_source=retro&utm_medium=report&utm_campaign=footer">Hodman</a></div></footer>';
 document.getElementById('app').innerHTML=h;
+if(!D.changes.length)document.querySelector('[href="#change"]').hidden=true;
 
 // ---------- builders
 function changeHeadline(){const up=D.changes.filter(c=>c.to>c.from).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0];const down=D.changes.filter(c=>c.to<c.from).sort((a,b)=>(a.to-a.from)-(b.to-b.from))[0];
@@ -209,6 +215,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-wm],[data-
  else if(t.dataset.month){const p=document.getElementById('mpanel');const m=t.dataset.month;p.hidden=false;p.innerHTML='<b>'+mon(m)+' '+m.slice(0,4)+'</b><div style="margin-top:6px">'+T('Corrections','Поправки')+':</div>'+(D.examples.corrections[m]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')+'<div style="margin-top:6px">'+T('Praise','Похвала')+':</div>'+(D.examples.praise[m]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')}
  else if(t.classList.contains('mini')){const p=t.querySelector('.panel');p.hidden=!p.hidden;p.innerHTML=(D.examples.byType[t.dataset.type]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')||'<div class="muted">—</div>'}
 });
+if(!Object.keys(D.examples.byWeek).length)document.getElementById('priv').hidden=true;
 document.getElementById('priv').addEventListener('click',e=>{document.body.classList.toggle('hide-private');e.target.classList.toggle('on')});
 document.getElementById('theme').addEventListener('click',()=>{const r=document.documentElement;const cur=r.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');r.dataset.theme=cur==='dark'?'light':'dark'});
 })();

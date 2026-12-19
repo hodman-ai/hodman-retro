@@ -1,3 +1,4 @@
+import { maskSecrets } from "../clean.js";
 import type { AgentId, AgentRequest } from "../types.js";
 import { claudeCodeRoot, readClaudeCode } from "./claude-code.js";
 import { clineRoots, readCline } from "./cline.js";
@@ -28,7 +29,7 @@ export type FoundSource = {
 };
 
 /** Reads every source present on this machine, plus exported browser chats passed with --import and Hodman threads through the hodman CLI. */
-export async function discoverSources(imports: string[] = [], hodman: HodmanOptions | null = {}, onStatus?: (s: string) => void): Promise<FoundSource[]> {
+export async function discoverSources(imports: string[] = [], hodman: HodmanOptions | null = null, onStatus?: (s: string) => void, only?: Set<string>): Promise<FoundSource[]> {
   const readers: Array<{ agent: AgentId; where: string; read: () => AgentRequest[] }> = [
     { agent: "claude-code", where: claudeCodeRoot(), read: readClaudeCode },
     { agent: "codex", where: codexRoot(), read: readCodex },
@@ -41,7 +42,7 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
     if (file) readers.push({ agent: "chatgpt", where: file, read: () => readExport(file) });
     else process.stderr.write(`  --import ${p}: no conversations.json found\n`);
   }
-  if (hodman) {
+  if (hodman && (!only || only.has("hodman"))) {
     const where = await hodmanAvailable(hodman);
     if (where) {
       let cached: AgentRequest[] | null = null;
@@ -49,7 +50,7 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
         onStatus?.("reading Hodman threads through the hodman CLI…");
         cached = await readHodman(hodman, (d, t) => onStatus?.(`reading Hodman threads ${d}/${t}…`));
       } catch (e) {
-        process.stderr.write(`  Hodman: could not read (${(e as Error).message.slice(0, 120)})\n`);
+        process.stderr.write(`  Hodman: could not read\n`);
       }
       if (cached) {
         const list = cached;
@@ -59,14 +60,20 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
   }
   const bySource = new Map<AgentId, FoundSource>();
   for (const r of readers) {
+    if (only && !only.has(r.agent) && !(r.agent === "chatgpt" && only.has("claude-ai"))) continue;
     let requests: AgentRequest[] = [];
     try {
-      requests = fillSessionModels(r.read());
+      requests = r.read();
     } catch (e) {
-      process.stderr.write(`  ${AGENT_LABELS[r.agent]}: could not read (${(e as Error).message.slice(0, 120)})\n`);
+      process.stderr.write(`  ${AGENT_LABELS[r.agent]}: could not read\n`);
     }
     // An export may hold ChatGPT or Claude.ai chats: group by the agent each message reports.
     for (const req of requests) {
+      if (only && !only.has(req.agent)) continue;
+      if (!Number.isFinite(Date.parse(req.ts))) continue;
+      req.ts = new Date(req.ts).toISOString();
+      if (req.model && maskSecrets(req.model) !== req.model) req.model = null;
+      if (req.model && !/^[a-zA-Z0-9][a-zA-Z0-9_.:/ +()-]{0,100}$/.test(req.model)) req.model = null;
       let s = bySource.get(req.agent);
       if (!s) {
         s = { agent: req.agent, label: AGENT_LABELS[req.agent], where: r.where, requests: [], from: req.ts, to: req.ts };
@@ -78,21 +85,4 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
     }
   }
   return [...bySource.values()].sort((a, b) => b.requests.length - a.requests.length);
-}
-
-/** The model is often recorded only after the first reply: give such messages the model of their session. */
-function fillSessionModels(list: AgentRequest[]): AgentRequest[] {
-  const bySession = new Map<string, Map<string, number>>();
-  for (const r of list) {
-    if (!r.model) continue;
-    const m = bySession.get(r.sessionId) ?? new Map<string, number>();
-    m.set(r.model, (m.get(r.model) ?? 0) + 1);
-    bySession.set(r.sessionId, m);
-  }
-  for (const r of list) {
-    if (r.model) continue;
-    const m = bySession.get(r.sessionId);
-    if (m) r.model = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
-  }
-  return list;
 }

@@ -61,6 +61,11 @@ export function cleanHumanText(raw: string): string | null {
 }
 
 const SECRET_PATTERNS: RegExp[] = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
+  /\b(?:github_pat_|npm_|glpat-|sk_live_|rk_live_)[a-zA-Z0-9_-]{12,}/g,
+  /\b(?:bearer|basic)\s+[\w.+/=-]{6,}/gi,
+  /\b[a-z][a-z\d+.-]*:\/\/[^\s/@]+:[^\s/@]+@/gi,
+  /\b(?:set-cookie|cookie|authorization)\s*:[^\r\n]+/gi,
   /\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}\b/g,
   /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
   /\bxox[abpr]-[A-Za-z0-9-]{10,}\b/g,
@@ -70,7 +75,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g,
 ];
 
-const KEY_VALUE_SECRET = /\b(password|passwd|pwd|token|secret|api[_-]?key)(\s*[:=]\s*)\S+/gi;
+const KEY_VALUE_SECRET = /\b((?:[\w-]+[_-])?(?:password|passwd|pwd|token|secret|api[_-]?key|accessToken|refreshToken|clientSecret)["']?)(\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi;
 
 export function maskSecrets(text: string): string {
   let out = text;
@@ -79,11 +84,11 @@ export function maskSecrets(text: string): string {
 }
 
 export function tail(text: string, max: number): string {
-  const t = text.replace(/\s+/g, " ").trim();
+  const t = maskSecrets(text).replace(/\s+/g, " ").trim();
   return t.length > max ? "…" + t.slice(t.length - max) : t;
 }
 
 export function head(text: string, max: number): string {
-  const t = text.replace(/\s+/g, " ").trim();
+  const t = maskSecrets(text).replace(/\s+/g, " ").trim();
   return t.length > max ? t.slice(0, max) + "…" : t;
 }

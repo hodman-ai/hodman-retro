@@ -1,3 +1,4 @@
+import { privateDir, writePrivate } from "./private.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -5,17 +6,15 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 
 import { sqlite } from "./sqlite.js";
-import type { AgentRequest, Classification, ClassifiedRequest, Experiment, Rule } from "./types.js";
+import type { Classification, ClassifiedRequest, Experiment, Rule } from "./types.js";
 
 /**
- * Everything Retro keeps lives in ~/.hodman-retro/retro.db (SQLite): the messages found on this
- * machine, their classifications (so re-runs only analyze new messages), rules, experiments and
+ * SQLite stores classifications (so re-runs only analyze new messages), rules, experiments and
  * the stories written for each run. The database is the base for later reflection loops.
  */
 export function stateDir(): string {
   const dir = process.env.HODMAN_RETRO_HOME ?? path.join(os.homedir(), ".hodman-retro");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return privateDir(dir);
 }
 
 let db: DatabaseSync | null = null;
@@ -23,7 +22,14 @@ let db: DatabaseSync | null = null;
 export function database(): DatabaseSync {
   if (db) return db;
   const { DatabaseSync } = sqlite();
-  db = new DatabaseSync(path.join(stateDir(), "retro.db"));
+  const file = path.join(stateDir(), "retro.db");
+  for (const suffix of ["", "-wal", "-shm", "-journal"]) {
+    const stat = fs.lstatSync(file + suffix, { throwIfNoEntry: false });
+    if (!stat) continue;
+    if (!stat.isFile() || stat.nlink !== 1) throw new Error("Unsafe SQLite path");
+    if (process.platform !== "win32") fs.chmodSync(file + suffix, 0o600);
+  }
+  db = new DatabaseSync(file);
   db.exec(`
     pragma journal_mode = wal;
     create table if not exists messages (
@@ -86,20 +92,7 @@ export function appendCache(entries: Array<{ key: string } & Classification>, an
   const insert = d.prepare("insert or replace into classifications_v3 (key, json, analyzer, created_at) values (?, ?, ?, ?)");
   const now = new Date().toISOString();
   d.exec("begin");
-  for (const { key, ...c } of entries) insert.run(key, JSON.stringify(c), analyzer, now);
-  d.exec("commit");
-}
-
-export function saveMessages(items: AgentRequest[]): void {
-  const d = database();
-  const upsert = d.prepare(
-    `insert into messages (id, agent, session_id, project, ts, text, prev_reply, after_interrupt, model, steps, seen_at)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-     on conflict(id) do update set text = excluded.text, prev_reply = excluded.prev_reply, steps = excluded.steps, model = excluded.model, seen_at = excluded.seen_at`,
-  );
-  const now = new Date().toISOString();
-  d.exec("begin");
-  for (const r of items) upsert.run(r.id, r.agent, r.sessionId, r.project, r.ts, r.text, r.prevReply, r.afterInterrupt ? 1 : 0, r.model, r.steps, now);
+  for (const { key, ...c } of entries) insert.run(key, JSON.stringify({ ...c, topic: "" }), analyzer, now);
   d.exec("commit");
 }
 
@@ -130,13 +123,12 @@ export function saveStory(analyzer: string, period: string, story: unknown): voi
 /** Workspace for `hodman-retro chat`: the classified dataset plus instructions for the user's agent. */
 export function chatDir(): string {
   const dir = path.join(stateDir(), "chat");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return privateDir(dir);
 }
 
 /** The classified dataset as JSONL, for `hodman-retro chat` and anyone who prefers files to SQL. */
 export function saveDataset(items: ClassifiedRequest[]): string {
   const file = path.join(chatDir(), "requests.jsonl");
-  fs.writeFileSync(file, items.map((r) => JSON.stringify(r)).join("\n") + "\n");
+  writePrivate(file, items.map((r) => JSON.stringify(r)).join("\n") + "\n");
   return file;
 }

@@ -173,10 +173,10 @@ export function yearStats(items: ClassifiedRequest[], label: string): YearStats 
         .sort((a, b) => b.stepsPerMessage - a.stepsPerMessage)
         .slice(0, 6),
     },
-    mood: [...countBy(sorted, (r) => prettyModel(r.model) ?? AGENT_LABELS[r.agent as AgentId] ?? r.agent).entries()]
+    mood: [...countBy(sorted, (r) => prettyModel(r.model)).entries()]
       .filter(([, c]) => c >= 50)
       .map(([name]) => {
-        const list = sorted.filter((r) => (prettyModel(r.model) ?? AGENT_LABELS[r.agent as AgentId] ?? r.agent) === name);
+        const list = sorted.filter((r) => (prettyModel(r.model)) === name);
         return {
           name,
           n: list.length,

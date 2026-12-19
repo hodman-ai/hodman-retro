@@ -51,10 +51,11 @@ export async function runWizard(
   options: ModelOption[],
   pendingFor: (enabled: Set<string>, period: Period) => number,
   lang: "en" | "ru" = "en",
+  fixedPeriod?: Period,
 ): Promise<{ enabled: Set<string>; period: Period; model: ModelOption; video: boolean } | null> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const ps = periods(lang);
+    const ps = fixedPeriod ? [fixedPeriod] : periods(lang);
     let period = ps[0];
     const enabled = new Set(sources.map((s) => s.agent));
 
@@ -96,7 +97,12 @@ export async function runWizard(
     });
     const def = Math.max(0, options.findIndex((o) => o.director)) + 1;
     const mAns = (await rl.question(`  Choose [${def}]: `)).trim();
-    const model = options[Number(mAns || def) - 1] ?? options[def - 1];
+    const model = options[Number(mAns || def) - 1];
+    if (!model) return null;
+
+    console.log("  Analysis shares excerpts (700 characters of your message + 300 of the previous reply) and aggregate stats with the selected provider. Masking is incomplete. Usage may cost money.");
+    if (model.kind === "ollama") console.log("  Ollama: use a trusted local model, not a cloud model, for offline analysis.");
+    if (!/^y(es)?$/i.test((await rl.question(`  Analyze with ${model.label}? [y/N]: `)).trim())) return null;
 
     // 4. Video
     let video = false;

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+import { privateDir } from "./private.js";
 import { stateDir } from "./store.js";
 
 /**
@@ -39,7 +40,7 @@ export async function detectAnalyzer(): Promise<AnalyzerKind | null> {
   if (hasCommand("claude")) return "claude";
   if (hasCommand("codex")) return "codex";
   try {
-    const r = await fetch("http://127.0.0.1:11434/api/tags", { signal: AbortSignal.timeout(1500) });
+    const r = await fetch("http://127.0.0.1:11434/api/tags", { redirect: "error", signal: AbortSignal.timeout(1500) });
     if (r.ok) return "ollama";
   } catch {
     // no local Ollama
@@ -50,21 +51,24 @@ export async function detectAnalyzer(): Promise<AnalyzerKind | null> {
 /** A scratch directory outside any project, so analyzer runs never show up in the user's history. */
 function scratchDir(): string {
   const dir = path.join(stateDir(), "analyzer");
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return privateDir(dir);
 }
 
 function run(cmd: string, args: string[], input: string, cwd: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const env: NodeJS.ProcessEnv = {};
+    for (const key of ["PATH", "HOME", "USER", "USERPROFILE", "SystemRoot", "APPDATA", "LOCALAPPDATA", "TMP", "TEMP", "TMPDIR", "LANG", "SHELL", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", ...(cmd === "claude" ? ["CLAUDE_CONFIG_DIR", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"] : ["CODEX_HOME", "OPENAI_API_KEY", "OPENAI_BASE_URL"])]) {
+      if (process.env[key]) env[key] = process.env[key];
+    }
+    const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env });
     let out = "";
-    let err = "";
+    child.stdin.on("error", reject);
     child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
+    child.stderr.resume();
     child.on("error", reject);
     child.on("close", (code) => {
       if (code === 0) resolve(out);
-      else reject(new Error(`${cmd} exited with ${code}: ${err.slice(-400) || out.slice(-400)}`));
+      else reject(new Error(`${cmd} exited with ${code}`));
     });
     child.stdin.end(input);
   });
@@ -104,7 +108,7 @@ function claudeAnalyzer(model = "haiku", effort?: string, label?: string): Analy
         scratchDir(),
       );
       const res = parseJsonLoose(out) as { is_error?: boolean; structured_output?: unknown; result?: string };
-      if (res.is_error) throw new Error(`claude: ${String(res.result).slice(0, 300)}`);
+      if (res.is_error) throw new Error("Claude analysis failed");
       return res.structured_output ?? parseJsonLoose(res.result ?? "");
     },
   };
@@ -118,7 +122,9 @@ function codexAnalyzer(model?: string, effort?: string, label?: string): Analyze
       const schemaFile = path.join(dir, "schema.json");
       const outFile = path.join(dir, "out.json");
       fs.writeFileSync(schemaFile, JSON.stringify(schema));
-      const args = ["exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-C", dir, "--output-schema", schemaFile, "-o", outFile];
+      const args = ["exec", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+        "--disable", "shell_tool", "--disable", "apps", "--disable", "plugins", "-c", 'web_search="disabled"',
+        "-c", "project_doc_max_bytes=0", "--skip-git-repo-check", "-s", "read-only", "-C", dir, "--output-schema", schemaFile, "-o", outFile];
       if (model) args.push("-m", model);
       if (effort) args.push("-c", `model_reasoning_effort="${effort}"`);
       args.push("-");
@@ -137,6 +143,7 @@ function ollamaAnalyzer(model = "qwen3:8b"): Analyzer {
     label: `Ollama (${model})`,
     async complete(system, user, schema) {
       const r = await fetch("http://127.0.0.1:11434/api/chat", {
+        redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -159,7 +166,13 @@ function ollamaAnalyzer(model = "qwen3:8b"): Analyzer {
 
 function openaiAnalyzer(cfg: AnalyzerConfig): Analyzer {
   const baseUrl = (cfg.baseUrl ?? process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/$/, "");
+  const endpoint = new URL(baseUrl);
+  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash ||
+    !(endpoint.protocol === "https:" || (endpoint.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname)))) {
+    throw new Error("Use an HTTPS API endpoint without credentials or query parameters (HTTP only on loopback)");
+  }
   const keyEnv = cfg.apiKeyEnv ?? "OPENAI_API_KEY";
+  if (endpoint.origin !== "https://api.openai.com" && !cfg.apiKeyEnv) throw new Error("Custom endpoint requires explicit --api-key-env VAR");
   const model = cfg.model ?? "gpt-4o-mini";
   return {
     label: `${new URL(baseUrl).host} (${model})`,
@@ -167,6 +180,7 @@ function openaiAnalyzer(cfg: AnalyzerConfig): Analyzer {
       const key = process.env[keyEnv];
       if (!key) throw new Error(`set ${keyEnv} for the openai analyzer`);
       const r = await fetch(`${baseUrl}/chat/completions`, {
+        redirect: "error",
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
         body: JSON.stringify({
@@ -198,7 +212,7 @@ export async function checkAccess(analyzer: Analyzer): Promise<string | null> {
     });
     return null;
   } catch (e) {
-    const msg = (e as Error).message;
+    const msg = e instanceof SyntaxError ? "Invalid model output" : (e as Error).message;
     const m = /"message":"([^"]+)"/.exec(msg);
     return (m ? m[1] : msg).slice(0, 240);
   }

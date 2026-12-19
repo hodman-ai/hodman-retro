@@ -6,3 +6,13 @@ retro-report*.html
 hodman-retro-*.html
 *.mp4
 *.webm
+*.tgz
+.env*
+.npmrc
+*.db*
+*.sqlite*
+*.jsonl
+.hodman-retro/
+*.html
+*.pem
+*.key

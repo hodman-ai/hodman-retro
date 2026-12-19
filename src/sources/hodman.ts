@@ -1,11 +1,8 @@
 import { execFile } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { promisify } from "node:util";
 
 import { hasCommand } from "../analyzer.js";
 import { cleanHumanText, tail } from "../clean.js";
-import { stateDir } from "../store.js";
 import type { AgentRequest } from "../types.js";
 
 const run = promisify(execFile);
@@ -13,8 +10,7 @@ const run = promisify(execFile);
 /**
  * Hodman threads (hodman.ai / dzun.ai) read through the user's own authenticated `hodman` CLI.
  * Threads run by Claude Code or Codex natively on the user's Mac are skipped: their full logs are
- * already read from ~/.claude and ~/.codex. Each thread is cached by its updatedAt, so re-runs
- * only fetch threads that changed.
+ * already read from ~/.claude and ~/.codex. Raw thread responses are never cached.
  */
 type Project = { uuid: string; slug?: string; title?: string };
 type Thread = { uuid: string; name?: string; model?: string | null; updatedAt?: string; createdAt?: string; projectId?: string };
@@ -62,34 +58,8 @@ async function paged<T>(args: string[], o: HodmanOptions, pageSize: number): Pro
   return out;
 }
 
-function cacheDir(o: HodmanOptions): string {
-  const key = `${o.host ?? "default"}-${o.tenant ?? "default"}`.replace(/[^a-z0-9.-]+/gi, "_");
-  const dir = path.join(stateDir(), "hodman-cache", key);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
-async function threadMessages(t: Thread, o: HodmanOptions, dir: string): Promise<Message[]> {
-  const file = path.join(dir, `${t.uuid}.json`);
-  try {
-    const cached = JSON.parse(fs.readFileSync(file, "utf8")) as { updatedAt?: string; messages: Message[] };
-    if (cached.updatedAt === t.updatedAt) return cached.messages;
-  } catch {
-    // not cached yet
-  }
-  const all = await paged<Message & Record<string, unknown>>(["thread", "messages", "--thread", t.uuid], o, 500);
-  // Keep only what Retro needs: tool payloads are large and may hold secrets.
-  const messages: Message[] = all.map((m) => ({
-    role: m.role,
-    createdByType: m.createdByType ?? null,
-    textContent: m.role === "user" || m.role === "assistant" ? (m.textContent ?? null) : null,
-    toolName: m.toolName ?? null,
-    model: m.model ?? null,
-    createdAt: m.createdAt,
-    contentType: m.contentType ?? null,
-  }));
-  fs.writeFileSync(file, JSON.stringify({ updatedAt: t.updatedAt, messages }));
-  return messages;
+async function threadMessages(t: Thread, o: HodmanOptions): Promise<Message[]> {
+  return paged<Message>(["thread", "messages", "--thread", t.uuid], o, 500);
 }
 
 function isNative(model: string | null | undefined): boolean {
@@ -103,18 +73,17 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
     const list = await paged<Thread>(["task", "list", "--project", p.uuid], o, 200);
     for (const t of list) if (!isNative(t.model)) threads.push({ ...t, project: p.slug ?? p.title ?? "unknown" });
   }
-  const dir = cacheDir(o);
   const out: AgentRequest[] = [];
-  let done = 0;
+  let done = 0, skipped = 0;
   const queue = [...threads];
   const worker = async () => {
     while (queue.length) {
       const t = queue.shift()!;
       let messages: Message[] = [];
       try {
-        messages = await threadMessages(t, o, dir);
+        messages = await threadMessages(t, o);
       } catch {
-        // a thread we cannot read is skipped, not fatal
+        skipped++;
       }
       let lastReply = "";
       let n = 0;
@@ -130,9 +99,10 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
           continue;
         }
         // Agent-written task briefs (createdByType "project") and system inputs are not the human's words.
-        if (m.role !== "user" || (m.createdByType && m.createdByType !== "human")) continue;
+        if (m.role !== "user") continue;
+        if (m.createdByType !== "human") { lastReply = ""; continue; }
         // Turns run natively by Claude Code / Codex are already read from their local logs.
-        if (isNative(m.model)) continue;
+        if (isNative(m.model)) { lastReply = ""; continue; }
         const human = cleanHumanText(m.textContent ?? "");
         if (!human) continue;
         local.push({
@@ -144,7 +114,7 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
           text: human,
           prevReply: tail(lastReply, 400),
           afterInterrupt: false,
-          model: m.model ?? t.model ?? null,
+          model: m.model ?? null,
           steps: 0,
         });
       }
@@ -153,5 +123,6 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
     }
   };
   await Promise.all(Array.from({ length: 6 }, worker));
+  if (skipped) console.error(`Skipped ${skipped} unreadable Hodman threads.`);
   return out;
 }

@@ -45,7 +45,7 @@ export function readClaudeCode(root = claudeCodeRoot()): AgentRequest[] {
   const out: AgentRequest[] = [];
   for (const file of walkFiles(root, (f) => f.endsWith(".jsonl"))) {
     let lastReply = "";
-    let model: string | null = null;
+    let pending: AgentRequest | undefined;
     let interrupted = false;
     let n = 0;
     const raw = fs.readFileSync(file, "utf8");
@@ -67,7 +67,10 @@ export function readClaudeCode(root = claudeCodeRoot()): AgentRequest[] {
         }
         const { text } = textOf(rec.message?.content);
         if (text.trim()) lastReply = text;
-        if (rec.message?.model && !rec.message.model.startsWith("<")) model = rec.message.model;
+        if (pending && rec.message?.model && !rec.message.model.startsWith("<")) {
+          pending.model = rec.message.model;
+          pending = undefined;
+        }
         continue;
       }
       if (rec.type !== "user" || rec.isMeta || rec.promptSource === "system") continue;
@@ -89,9 +92,10 @@ export function readClaudeCode(root = claudeCodeRoot()): AgentRequest[] {
         text: human,
         prevReply: tail(lastReply, 400),
         afterInterrupt: interrupted,
-        model,
+        model: null,
         steps: 0,
       });
+      pending = out.at(-1);
       interrupted = false;
     }
   }

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { writePrivate } from "./private.js";
 import { hasCommand } from "./analyzer.js";
 
 /**
@@ -65,7 +66,7 @@ export async function exportVideo(reportFile: string, outBase: string, onStatus:
   const child = spawn(
     chrome,
     [
-      "--headless=new",
+      "--headless=new", "--disable-background-networking", "--disable-extensions", "--disable-sync",
       "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       "--no-first-run",
@@ -92,7 +93,7 @@ export async function exportVideo(reportFile: string, outBase: string, onStatus:
       });
       child.on("exit", () => reject(new Error("browser exited")));
     });
-    const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
+    const targets = (await (await fetch(`http://127.0.0.1:${port}/json/list`, { redirect: "error" })).json()) as Array<{ type: string; webSocketDebuggerUrl: string }>;
     const page = targets.find((t) => t.type === "page");
     if (!page) throw new Error("no page in the browser");
     const cdp = await connect(page.webSocketDebuggerUrl);
@@ -107,7 +108,7 @@ export async function exportVideo(reportFile: string, outBase: string, onStatus:
       if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? "recording failed");
       const { mime, data } = r.result.value as { mime: string; data: string };
       const file = `${outBase}${mime.includes("mp4") ? ".mp4" : ".webm"}`;
-      fs.writeFileSync(file, Buffer.from(data, "base64"));
+      writePrivate(file, Buffer.from(data, "base64"));
       return file;
     } finally {
       cdp.close();

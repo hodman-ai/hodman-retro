@@ -18,8 +18,8 @@ function normalize(raw: (Partial<Classification> & { type?: string }) | undefine
   if (!raw) return null;
   const category = (raw.type ?? raw.category) as TypeId;
   const role = raw.role as RoleId;
-  if (!(category in TYPES) || !(role in ROLES)) return null;
-  const start = role === "new_task" && raw.start && raw.start in STARTS ? (raw.start as StartId) : null;
+  if (typeof category !== "string" || typeof role !== "string" || !Object.hasOwn(TYPES, category) || !Object.hasOwn(ROLES, role)) return null;
+  const start = role === "new_task" && typeof raw.start === "string" && Object.hasOwn(STARTS, raw.start) ? (raw.start as StartId) : null;
   const f = Number(raw.frustration);
   const frustration = (f === 1 || f === 2 ? f : 0) as Frustration;
   return { category, role, start, frustration, praise: Number(raw.praise) === 1 ? 1 : 0, topic: String(raw.topic ?? "").slice(0, 120) };
@@ -75,10 +75,11 @@ export async function classifyAll(requests: AgentRequest[], opts: ClassifyOption
         try {
           calls++;
           const out = (await opts.analyzer.complete(system, user, CLASSIFIER_SCHEMA)) as { items?: BatchItem[] };
-          items = out.items ?? [];
+          if (!Array.isArray(out.items)) throw new Error("Invalid classification");
+          items = out.items.filter((x) => x && typeof x.id === "string");
           break;
         } catch (e) {
-          if (attempt === 1) process.stderr.write(`\n  batch failed: ${(e as Error).message.slice(0, 200)}\n`);
+          if (attempt === 1) process.stderr.write(`\n  batch failed; check analyzer access\n`);
         }
       }
       const byId = new Map(items.map((it) => [String(it.id), it]));

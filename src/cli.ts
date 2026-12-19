@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn } from "node:child_process";
-import fs from "node:fs";
+import { writePrivate } from "./private.js";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
@@ -12,7 +12,7 @@ import { modelOptions, type ModelOption } from "./models.js";
 import { renderReport } from "./report.js";
 import { discoverSources } from "./sources/index.js";
 import { buildReport } from "./stats.js";
-import { saveStory, loadExperiments, loadRules, saveDataset, saveExperiments, saveMessages } from "./store.js";
+import { saveStory, loadExperiments, loadRules, saveDataset, saveExperiments, stateDir } from "./store.js";
 import { templateStory, writeStory } from "./story.js";
 import type { AgentRequest } from "./types.js";
 import { exportVideo } from "./video.js";
@@ -24,29 +24,31 @@ const HELP = `hodman retro — your year with AI agents, analyzed by your own mo
 Usage:
   hodman-retro                      interactive wizard: sources → model → Year in Review + video
   hodman-retro scan                 show what was found, no model calls
-  hodman-retro chat [--with claude|codex]
-                                    talk to your history with your own agent
-  hodman-retro adopt <rule-id>      mark a suggested rule as adopted; next retros measure it
+  hodman-retro chat --with claude|codex --yes
+                                    open last --save-chat export in your agent (can send its contents)
   hodman-retro help
 
 Options (skip the wizard with -y):
   --period <year|12m|all>           default: year
   --since <7d|30d|YYYY-MM-DD>       custom period (overrides --period)
-  --sources <claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai>
+  --sources <claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai,hodman>
   --import <path>                   ChatGPT / Claude.ai export folder or conversations.json (repeatable)
+  --hodman                          opt in to reading all accessible projects in your current workspace
   --hodman-host <url> --hodman-tenant <name>
                                     Hodman threads through your hodman CLI (default: its current context)
-  --no-hodman                       skip Hodman threads
+  --examples                        embed private excerpts in HTML (off by default)
+  --save-chat                       write classified messages to a private local chat file
   --analyzer <claude|codex|ollama|openai>  --model <name>  --effort <low|medium|high>
   --base-url <url> --api-key-env <VAR>     for --analyzer openai (DeepSeek, OpenRouter, LiteLLM…)
   --lang <code>                     report language, e.g. en, ru, es (default: the language you write to agents in)
   --video / --no-video              export the Instagram video with your Chrome (default: on)
   --limit <n>                       only the latest n messages (quick try)
   --concurrency <n>                 parallel model calls (default 4)
-  --out <file>                      report path (default: ./hodman-retro-<period>.html)
+  --out <file>                      report path (default: ~/.hodman-retro/hodman-retro-<period>.html)
   --no-open  -y
 
-Your transcripts stay on your machine; only the model you choose sees them.
+The chosen analyzer receives excerpts and aggregates. Masking is best effort.
+Non-interactive analysis requires --analyzer AND --yes.
 Data: ~/.hodman-retro/retro.db (SQLite).  © hodman retro · github.com/hodman-ai/hodman-retro`;
 
 function customSince(v: string): Period {
@@ -60,9 +62,9 @@ function customSince(v: string): Period {
 }
 
 function openFile(file: string) {
-  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
-  const args = process.platform === "win32" ? ["/c", "start", "", file] : [file];
-  spawn(cmd, args, { stdio: "ignore", detached: true }).unref();
+  const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer.exe" : "xdg-open";
+  const args = [file];
+  spawn(cmd, args, { stdio: "ignore", detached: true }).on("error", () => console.warn("Open the HTML file manually.")).unref();
 }
 
 function progress(label: string) {
@@ -75,6 +77,7 @@ function progress(label: string) {
 }
 
 async function main() {
+  process.umask(0o077);
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
@@ -84,6 +87,9 @@ async function main() {
       import: { type: "string", multiple: true },
       "hodman-host": { type: "string" },
       "hodman-tenant": { type: "string" },
+      hodman: { type: "boolean" },
+      examples: { type: "boolean" },
+      "save-chat": { type: "boolean" },
       "no-hodman": { type: "boolean" },
       lang: { type: "string" },
       analyzer: { type: "string" },
@@ -112,7 +118,10 @@ async function main() {
     console.log(HELP);
     return 0;
   }
-  if (command === "chat") return runChat(lang, values.with as "claude" | "codex" | undefined);
+  if (command === "chat") {
+    if (!values.yes || !["claude", "codex"].includes(values.with ?? "")) throw new Error("Your agent may send the last saved dataset to its provider. Confirm with chat --with claude|codex --yes");
+    return runChat(lang, values.with as "claude" | "codex");
+  }
   if (command === "adopt") {
     const id = positionals[1];
     const rule = loadRules().find((r) => r.id === id);
@@ -131,10 +140,25 @@ async function main() {
     return 1;
   }
 
+  const interactive = process.stdin.isTTY && !values.yes && !values.analyzer;
+  if (command === "report" && !interactive && (!values.yes || !values.analyzer)) {
+    throw new Error("Non-interactive analysis sends selected excerpts and statistics to your analyzer. Pass --analyzer <name> --yes to consent.");
+  }
+  if (values.analyzer !== undefined && !["claude", "codex", "ollama", "openai"].includes(values.analyzer)) throw new Error("Unknown analyzer");
+  if (values.effort && !["low", "medium", "high"].includes(values.effort)) throw new Error("Invalid effort");
+  for (const key of ["limit", "concurrency"] as const) {
+    const v = values[key];
+    if (v !== undefined && (!Number.isSafeInteger(Number(v)) || Number(v) <= 0 || (key === "concurrency" && Number(v) > 32))) throw new Error(`Invalid --${key}`);
+  }
+  if (values.period !== undefined && !periods().some((p) => p.id === values.period)) throw new Error("Invalid period");
+  const only = values.sources === undefined ? undefined : new Set(values.sources.split(",").map((s) => s.trim()));
+  if (values.since === "") throw new Error("Invalid --since");
+  if (values.hodman && values["no-hodman"]) throw new Error("Conflicting Hodman options");
+  if (!values.hodman && (values["hodman-host"] || values["hodman-tenant"] || only?.has("hodman"))) throw new Error("Add --hodman to read all accessible projects in the workspace");
   banner();
   process.stdout.write("  Looking for your agent history…\r");
-  const hodmanOpts = values["no-hodman"] ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
-  const sources = await discoverSources(values.import ?? [], hodmanOpts, (s) => process.stdout.write(`\r\x1b[K  ${s}`));
+  const hodmanOpts = !values.hodman ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
+  const sources = await discoverSources(values.import ?? [], hodmanOpts, (s) => process.stdout.write(`\r\x1b[K  ${s}`), only);
   process.stdout.write("\r\x1b[K");
   if (!values.lang) {
     const detected = detectLanguage(sources.flatMap((s) => s.requests));
@@ -154,14 +178,21 @@ async function main() {
     let list = sources.filter((s) => en.has(s.agent)).flatMap((s) => s.requests);
     if (p.from) list = list.filter((r) => r.ts >= p.from!);
     list.sort((a, b) => a.ts.localeCompare(b.ts));
-    return values.limit ? list.slice(-Number(values.limit)) : list;
+    if (values.limit) list = list.slice(-Number(values.limit));
+    // Do not attach a reply from before the selected time window.
+    const seen = new Set<string>();
+    return list.map((r) => {
+      const key = `${r.agent}:${r.sessionId}`;
+      if (seen.has(key)) return r;
+      seen.add(key);
+      return { ...r, prevReply: "" };
+    });
   };
 
   let option: ModelOption | undefined;
   let wantVideo = !values["no-video"];
-  const interactive = process.stdin.isTTY && !values.yes && !values.analyzer;
   if (interactive) {
-    const answer = await runWizard(sources, await modelOptions(), (en, p) => pendingCount(select(en, p)), lang);
+    const answer = await runWizard(sources, await modelOptions(), (en, p) => pendingCount(select(en, p)), lang, values.since || values.period ? period : undefined);
     if (!answer) return 0;
     ({ enabled, period } = answer);
     option = answer.model;
@@ -169,7 +200,7 @@ async function main() {
   } else {
     printSources(sources, enabled, period);
     if (values.analyzer) {
-      const known = (await modelOptions()).find((o) => o.kind === values.analyzer && (!values.model || o.model === values.model));
+      const known = values.analyzer === "claude" || values.analyzer === "codex" ? (await modelOptions()).find((o) => o.kind === values.analyzer && values.model === o.model) : undefined;
       option = {
         kind: values.analyzer as AnalyzerKind,
         model: values.model ?? known?.model,
@@ -181,7 +212,7 @@ async function main() {
         baseUrl: values["base-url"],
         apiKeyEnv: values["api-key-env"],
       };
-    } else option = (await modelOptions())[0];
+    }
   }
   if (!option) {
     console.error("No model found. Install Claude Code or Codex, run Ollama, or use --analyzer openai with --base-url and --api-key-env.");
@@ -193,7 +224,7 @@ async function main() {
     console.error("  No messages in this period.");
     return 1;
   }
-  saveMessages(requests);
+
   const analyzer = createAnalyzer({ ...option, label: option.label || undefined });
   process.stdout.write(`  checking access to ${analyzer.label}…`);
   const denied = await checkAccess(analyzer);
@@ -214,6 +245,7 @@ async function main() {
   });
   if (pending) process.stdout.write(`\n  done in ${Math.round((Date.now() - started) / 1000)} s${failed ? ` · ${failed} messages could not be classified` : ""}\n`);
 
+  if (!items.length) throw new Error("No messages classified. Check analyzer access.");
   const stats = yearStats(items, period.label);
   let story = templateStory(stats, lang);
   process.stdout.write(`  writing your story${option.director ? " and editing the video" : ""}…\n`);
@@ -221,16 +253,17 @@ async function main() {
     story = await writeStory(stats, analyzer, contentLang, option.director);
     saveStory(analyzer.label, period.label, story);
   } catch (e) {
-    console.error(`  story failed, using a plain template: ${(e as Error).message.slice(0, 160)}`);
+    console.error(`  story failed, using a plain template`);
   }
 
-  saveDataset(items);
+  if (values["save-chat"]) saveDataset(items);
   const report = buildReport(items, { lang, analyzer: analyzer.label, periodLabel: period.label });
   report.yir = stats;
   report.story = story;
-  const base = path.resolve(values.out ? values.out.replace(/\.html?$/, "") : `hodman-retro-${period.id === "year" ? new Date().getFullYear() : period.id}`);
+  const base = path.resolve(values.out ? values.out.replace(/\.html?$/, "") : path.join(stateDir(), `hodman-retro-${period.id === "year" ? new Date().getFullYear() : period.id}`));
   const out = `${base}.html`;
-  fs.writeFileSync(out, renderReport(report));
+  writePrivate(out, renderReport(report, values.examples));
+  if (values.examples) console.warn("  Private HTML contains message excerpts. Do not share the file.");
   console.log(`\n  ✦ ${story.archetype}${story.archetypeLine ? ` — ${story.archetypeLine}` : ""}`);
   console.log(`\n  Report: ${homeRelative(out)}`);
 
@@ -242,7 +275,7 @@ async function main() {
       console.log(`  Video:  ${(e as Error).message}`);
     }
   }
-  console.log(`\n  Talk to your history: hodman-retro chat\n  © hodman retro · github.com/hodman-ai/hodman-retro\n`);
+  console.log(`\n  © hodman retro · github.com/hodman-ai/hodman-retro\n`);
   if (!values["no-open"]) openFile(out);
   return 0;
 }
@@ -250,7 +283,7 @@ async function main() {
 main().then(
   (code) => process.exit(code),
   (e) => {
-    console.error((e as Error).message);
+    console.error((e as Error).message.replace(/[\x00-\x1f\x7f]/g, " "));
     process.exit(1);
   },
 );
