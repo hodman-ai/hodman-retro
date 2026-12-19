@@ -35,6 +35,9 @@ Options (skip the wizard with -y):
   --since <7d|30d|YYYY-MM-DD>       custom period (overrides --period)
   --sources <claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai>
   --import <path>                   ChatGPT / Claude.ai export folder or conversations.json (repeatable)
+  --hodman-host <url> --hodman-tenant <name>
+                                    Hodman threads through your hodman CLI (default: its current context)
+  --no-hodman                       skip Hodman threads
   --analyzer <claude|codex|ollama|openai>  --model <name>  --effort <low|medium|high>
   --base-url <url> --api-key-env <VAR>     for --analyzer openai (DeepSeek, OpenRouter, LiteLLM…)
   --lang <code>                     report language, e.g. en, ru, es (default: the language you write to agents in)
@@ -80,6 +83,9 @@ async function main() {
       since: { type: "string" },
       sources: { type: "string" },
       import: { type: "string", multiple: true },
+      "hodman-host": { type: "string" },
+      "hodman-tenant": { type: "string" },
+      "no-hodman": { type: "boolean" },
       lang: { type: "string" },
       analyzer: { type: "string" },
       model: { type: "string" },
@@ -129,7 +135,8 @@ async function main() {
 
   banner();
   process.stdout.write("  Looking for your agent history…\r");
-  const sources = discoverSources(values.import ?? []);
+  const hodmanOpts = values["no-hodman"] ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
+  const sources = await discoverSources(values.import ?? [], hodmanOpts, (s) => process.stdout.write(`\r\x1b[K  ${s}`));
   process.stdout.write("\r\x1b[K");
   if (!values.lang) {
     const detected = detectLanguage(sources.flatMap((s) => s.requests));

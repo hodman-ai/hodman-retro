@@ -19,7 +19,7 @@ export type AgentRequest = {
   steps: number | null;
 };
 
-export type AgentId = "claude-code" | "codex" | "cline" | "cursor" | "copilot" | "chatgpt" | "claude-ai";
+export type AgentId = "claude-code" | "codex" | "cline" | "cursor" | "copilot" | "chatgpt" | "claude-ai" | "hodman";
 
 export type CategoryId =
   | "build"

@@ -5,6 +5,7 @@ import { codexRoot, readCodex } from "./codex.js";
 import { copilotRoot, readCopilot } from "./copilot.js";
 import { cursorDb, readCursor } from "./cursor.js";
 import { readExport, resolveExport } from "./exports.js";
+import { hodmanAvailable, readHodman, type HodmanOptions } from "./hodman.js";
 
 export const AGENT_LABELS: Record<AgentId, string> = {
   "claude-code": "Claude Code",
@@ -14,6 +15,7 @@ export const AGENT_LABELS: Record<AgentId, string> = {
   copilot: "GitHub Copilot",
   chatgpt: "ChatGPT",
   "claude-ai": "Claude.ai",
+  hodman: "Hodman",
 };
 
 export type FoundSource = {
@@ -25,8 +27,8 @@ export type FoundSource = {
   to: string;
 };
 
-/** Reads every source present on this machine, plus exported browser chats passed with --import. */
-export function discoverSources(imports: string[] = []): FoundSource[] {
+/** Reads every source present on this machine, plus exported browser chats passed with --import and Hodman threads through the hodman CLI. */
+export async function discoverSources(imports: string[] = [], hodman: HodmanOptions | null = {}, onStatus?: (s: string) => void): Promise<FoundSource[]> {
   const readers: Array<{ agent: AgentId; where: string; read: () => AgentRequest[] }> = [
     { agent: "claude-code", where: claudeCodeRoot(), read: readClaudeCode },
     { agent: "codex", where: codexRoot(), read: readCodex },
@@ -38,6 +40,22 @@ export function discoverSources(imports: string[] = []): FoundSource[] {
     const file = resolveExport(p);
     if (file) readers.push({ agent: "chatgpt", where: file, read: () => readExport(file) });
     else process.stderr.write(`  --import ${p}: no conversations.json found\n`);
+  }
+  if (hodman) {
+    const where = await hodmanAvailable(hodman);
+    if (where) {
+      let cached: AgentRequest[] | null = null;
+      try {
+        onStatus?.("reading Hodman threads through the hodman CLI…");
+        cached = await readHodman(hodman, (d, t) => onStatus?.(`reading Hodman threads ${d}/${t}…`));
+      } catch (e) {
+        process.stderr.write(`  Hodman: could not read (${(e as Error).message.slice(0, 120)})\n`);
+      }
+      if (cached) {
+        const list = cached;
+        readers.push({ agent: "hodman", where: `hodman CLI · ${where}`, read: () => list });
+      }
+    }
   }
   const bySource = new Map<AgentId, FoundSource>();
   for (const r of readers) {
