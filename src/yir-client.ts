@@ -85,14 +85,13 @@ function downloadPng(){const a=document.createElement('a');a.download='hodman-re
 
 // --- Video: storyboard scenes from the story, crossfade between scenes, recorded from the canvas.
 function scenes(){return (S.video&&S.video.scenes&&S.video.scenes.length?S.video.scenes:slideIds.map(id=>({slide:id,seconds:3,caption:''})))}
-function pickMime(){const c=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm'];for(const m of c){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(m))return m}return ''}
-function recordVideo(onProgress){return new Promise((resolve,reject)=>{const vc=document.createElement('canvas');vc.width=W;vc.height=H;const vctx=vc.getContext('2d');const mime=pickMime();if(!mime)return reject(new Error('MediaRecorder is not supported in this browser'));
- const stream=vc.captureStream(30);const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:8e6});const chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=()=>resolve({blob:new Blob(chunks,{type:mime.split(';')[0]}),mime});
- const sc=scenes();const total=sc.reduce((s,x)=>s+x.seconds,0)+0.6;const start=performance.now();rec.start(250);
- const tick=()=>{const t=(performance.now()-start)/1000;if(t>=total){rec.stop();return}let acc=0,i=0;while(i<sc.length-1&&t>=acc+sc[i].seconds){acc+=sc[i].seconds;i++}const s=sc[i];const local=(t-acc)/s.seconds;
+function recordVideo(onProgress){
+ const sc=scenes();const total=sc.reduce((s,x)=>s+x.seconds,0)+0.6;
+ return recordCanvas(total,(vctx,t)=>{
+  let acc=0,i=0;while(i<sc.length-1&&t>=acc+sc[i].seconds){acc+=sc[i].seconds;i++}const s=sc[i];
   render(vctx,s.slide,Math.min(1,(t-acc)/0.9),t,s.caption,ease((t-acc-0.5)/0.4));
   const fadeIn=Math.min(1,(t-acc)/0.25);if(fadeIn<1){vctx.fillStyle='rgba(0,0,0,'+(1-fadeIn)+')';vctx.fillRect(0,0,W,H)}
-  onProgress&&onProgress(Math.min(1,t/total));if(local<=1)requestAnimationFrame(tick);else requestAnimationFrame(tick)};requestAnimationFrame(tick)})}
+ },onProgress)}
 const status=box.querySelector('#yir-status');const original=status.innerHTML;
 function downloadVideo(){status.textContent=T('Recording… keep this tab open','Записываю… не закрывайте вкладку');recordVideo(p=>status.textContent=T('Recording… ','Записываю… ')+Math.round(p*100)+'%').then(({blob,mime})=>{const a=document.createElement('a');a.download='hodman-retro-'+(year||'year')+(mime.includes('mp4')?'.mp4':'.webm');a.href=URL.createObjectURL(blob);a.click();status.innerHTML=original}).catch(e=>{status.textContent=e.message})}
 // Used by the CLI to export the video headlessly.

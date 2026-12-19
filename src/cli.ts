@@ -8,7 +8,7 @@ import { checkAccess, createAnalyzer, homeRelative, type AnalyzerKind } from "./
 import { runChat } from "./chat.js";
 import { classifyAll, pendingCount } from "./classify.js";
 import { detectLanguage, languageName, uiLang } from "./lang.js";
-import { modelOptions, type ModelOption } from "./models.js";
+import { modelOptions, wizardPlans, type ModelOption } from "./models.js";
 import { renderReport } from "./report.js";
 import { discoverSources } from "./sources/index.js";
 import { buildReport } from "./stats.js";
@@ -19,10 +19,11 @@ import { exportVideo } from "./video.js";
 import { banner, periods, printSources, runWizard, type Period } from "./wizard.js";
 import { yearStats } from "./yir.js";
 
-const HELP = `hodman retro — your year with AI agents, analyzed by your own model
+const HELP = `hodman retro — your year with AI agents, analyzed by the tools you already use
 
 Usage:
-  hodman-retro                      interactive wizard: sources → model → Year in Review + video
+  hodman-retro                      interactive wizard: sources → model pair → Year in Review + video
+                                    Claude: Haiku + Opus · Codex: Luna + Astra (when available)
   hodman-retro scan                 show what was found, no model calls
   hodman-retro chat --with claude|codex --yes
                                     open last --save-chat export in your agent (can send its contents)
@@ -49,7 +50,8 @@ Options (skip the wizard with -y):
   --out <file>                      report path (default: ~/.hodman-retro/hodman-retro-<period>.html)
   --no-open  -y
 
-The chosen analyzer receives excerpts and aggregates. Masking is best effort.
+In a pair, only the first model receives excerpts. The second receives aggregate stats.
+Explicit --analyzer runs use a single model for both steps. Masking is best effort.
 Non-interactive analysis requires --analyzer AND --yes.
 Data: ~/.hodman-retro/retro.db (SQLite).  © hodman retro · github.com/hodman-ai/hodman-retro`;
 
@@ -193,12 +195,14 @@ async function main() {
   };
 
   let option: ModelOption | undefined;
+  let writerOption: ModelOption | undefined;
   let wantVideo = !values["no-video"];
   if (interactive) {
-    const answer = await runWizard(sources, await modelOptions(), (en, p) => pendingCount(select(en, p)), lang, values.since || values.period ? period : undefined);
+    const answer = await runWizard(sources, wizardPlans(await modelOptions()), (en, p) => pendingCount(select(en, p)), lang, values.since || values.period ? period : undefined);
     if (!answer) return 0;
     ({ enabled, period } = answer);
-    option = answer.model;
+    option = answer.plan.classifier;
+    writerOption = answer.plan.writer;
     wantVideo = answer.video;
   } else {
     printSources(sources, enabled, period);
@@ -209,7 +213,6 @@ async function main() {
         model: values.model ?? known?.model,
         effort: values.effort ?? known?.effort,
         label: known && (!values.effort || values.effort === known.effort) ? known.label : "",
-        note: "",
         secondsPerBatch: 40,
         director: known?.director ?? true,
         baseUrl: values["base-url"],
@@ -228,20 +231,27 @@ async function main() {
     return 1;
   }
 
-  const analyzer = createAnalyzer({ ...option, label: option.label || undefined });
-  process.stdout.write(`  checking access to ${analyzer.label}…`);
-  const denied = await checkAccess(analyzer);
-  if (denied) {
-    console.error(`\n  ${analyzer.label} is not available: ${denied}\n  Pick another model (run the wizard again) or log in to the CLI.`);
-    return 1;
-  }
-  process.stdout.write(" ok\n");
+  const classifier = createAnalyzer({ ...option, label: option.label || undefined });
+  const writer = writerOption ? createAnalyzer(writerOption) : classifier;
+  const direct = (writerOption ?? option).director;
   const pending = pendingCount(requests);
-  console.log(`  ${requests.length.toLocaleString("en-US")} messages · ${pending.toLocaleString("en-US")} to analyze with ${analyzer.label}`);
+  // Verify both roles before sending any excerpts. A warm cache needs only the writer.
+  const required = pending && writer !== classifier ? [classifier, writer] : [writer];
+  for (const model of required) {
+    process.stdout.write(`  checking access to ${model.label}…`);
+    const denied = await checkAccess(model);
+    if (denied) {
+      console.error(`\n  ${model.label} is not available: ${denied}\n  Pick another option or log in to the CLI.`);
+      return 1;
+    }
+    process.stdout.write(" ok\n");
+  }
+  const work = pending ? `${pending.toLocaleString("en-US")} to classify with ${classifier.label}` : "no new classification needed";
+  console.log(`  ${requests.length.toLocaleString("en-US")} messages · ${work}`);
 
   const started = Date.now();
   const { items, failed } = await classifyAll(requests, {
-    analyzer,
+    analyzer: classifier,
     batchSize: 40,
     concurrency: values.concurrency ? Number(values.concurrency) : 4,
     onProgress: progress("analyzing"),
@@ -251,16 +261,17 @@ async function main() {
   if (!items.length) throw new Error("No messages classified. Check analyzer access.");
   const stats = yearStats(items, period.label);
   let story = templateStory(stats, lang);
-  process.stdout.write(`  writing your story${option.director ? " and editing the video" : ""}…\n`);
+  process.stdout.write(`  writing your story${direct ? " and planning the video" : ""} with ${writer.label}…\n`);
   try {
-    story = await writeStory(stats, analyzer, contentLang, option.director);
-    saveStory(analyzer.label, period.label, story);
+    story = await writeStory(stats, writer, contentLang, direct);
+    saveStory(writer.label, period.label, story);
   } catch (e) {
     console.error(`  story failed, using a plain template`);
   }
 
   if (values["save-chat"]) saveDataset(items);
-  const report = buildReport(items, { lang, analyzer: analyzer.label, periodLabel: period.label });
+  const analyzer = pending ? classifier.label : (lang === "ru" ? "локальные метки" : "local labels");
+  const report = buildReport(items, { lang, analyzer, periodLabel: period.label });
   report.yir = stats;
   report.story = story;
   const base = path.resolve(values.out ? values.out.replace(/\.html?$/, "") : path.join(stateDir(), `hodman-retro-${period.id === "year" ? new Date().getFullYear() : period.id}`));

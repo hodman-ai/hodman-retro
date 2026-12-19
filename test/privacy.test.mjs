@@ -17,7 +17,7 @@ function fixture(t) {
   const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
   const run = (...args) => spawnSync(process.execPath,[cli,...args],{env,cwd:root,encoding:'utf8',timeout:15000});
   const mock = (name,body) => fs.writeFileSync(path.join(root,name),`#!/usr/bin/env node\n${body}`,{mode:0o700});
-  return {root,state,run,mock};
+  return {root,state,run,mock,env,cli};
 }
 
 test('mask before truncating replies, including multi-line keys and connection strings', () => {
@@ -56,7 +56,9 @@ test('admin access does not enumerate projects or read unverified work by defaul
     mock('hodman',`const cmd=process.argv.slice(2,4).join(' ');require('node:fs').appendFileSync('calls',cmd+';');
     console.log(JSON.stringify({'auth status':{authenticated:true,isAdmin:true,user:{uuid:'me'},projectId:'${project}'},'project show':{uuid:'${project}',...${JSON.stringify(current)}},'task list':{result:[]}}[cmd]))`);
     fs.writeFileSync(path.join(root,'calls'),'');
-    assert.equal(run('scan').status,0);
+    const scan = run('scan');
+    assert.equal(scan.status,0);
+    assert.doesNotMatch(scan.stderr + scan.stdout, /skipped project|verified personal ownership|--hodman-project/);
     assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status;project show;');
   }
   assert.equal(run('scan','--hodman-project',project).status,0);
@@ -98,6 +100,62 @@ test('reports exclude prompts by default; opt-ins and file permissions work', {s
   assert.ok(fs.readFileSync(out).includes(marker));
   assert.ok(fs.readFileSync(path.join(state,'chat','requests.jsonl')).includes(marker));
 });
+
+for (const [choice, classifier, writer] of [['1','haiku','opus'], ['2','gpt-6-luna','gpt-6.3-astra']]) {
+  test(`wizard: ${classifier} sees excerpts, ${writer} sees only stats; cached labels skip classification`, {skip:process.platform==='win32'}, (t) => {
+    const {root, mock, env, cli} = fixture(t);
+    fs.writeFileSync(path.join(root,'chats.json'), JSON.stringify([{uuid:'x', chat_messages:[
+      {sender:'human',text:'private-message-marker',created_at:new Date().toISOString()},
+    ]}]));
+    fs.mkdirSync(path.join(root,'.codex'));
+    fs.writeFileSync(path.join(root,'.codex','models_cache.json'), JSON.stringify({models:[{slug:'gpt-6-luna'},{slug:'gpt-6.3-astra'}]}));
+    fs.writeFileSync(path.join(root,'wizard.mjs'), `
+      import readline from 'node:readline/promises';
+      Object.defineProperty(process.stdin, 'isTTY', {value:true});
+      const answers = ['', '', '${choice}', 'y', 'n'];
+      readline.createInterface = () => ({question:async () => answers.shift(), close(){}});
+      globalThis.fetch = async () => ({ok:false});
+    `);
+    const provider = `
+      const fs = require('node:fs');
+      const args = process.argv.slice(2);
+      const codex = args[0] === 'exec';
+      const model = args[args.indexOf(codex ? '-m' : '--model') + 1];
+      const input = fs.readFileSync(0, 'utf8');
+      fs.appendFileSync(process.env.HOME + '/calls', JSON.stringify({model,input}) + '\\n');
+      if (model === fs.readFileSync(process.env.HOME + '/deny','utf8')) process.exit(1);
+      const result = input.includes('Classify these ') ? {items:[{id:'i0',role:'new_task',type:'review',topic:'private-topic-marker'}]}
+        : input.includes('taskCharacter') ? {archetype:'Test recap'} : {ok:true};
+      if (codex) fs.writeFileSync(args[args.indexOf('-o')+1], JSON.stringify(result));
+      else console.log(JSON.stringify({structured_output:result}));
+    `;
+    mock('claude', provider);
+    mock('codex', provider);
+    const runWizard = (deny = '') => {
+      const log = path.join(root,'calls');
+      fs.writeFileSync(log, '');
+      fs.writeFileSync(path.join(root,'deny'), deny);
+      const r = spawnSync(process.execPath, ['--import','./wizard.mjs',cli,'--import','chats.json','--sources','claude-ai','--period','all','--no-open','--out','report.html'],
+        {cwd:root, env, encoding:'utf8', timeout:15000});
+      assert.equal(r.status, deny ? 1 : 0, r.stderr + r.stdout);
+      assert.match(r.stdout, /1\. Claude — Haiku \+ Opus/);
+      assert.match(r.stdout, /2\. Codex — Luna \+ Astra/);
+      if (!deny) assert.match(r.stdout, /Test recap/);
+      return fs.readFileSync(log,'utf8').trim().split('\n').map(JSON.parse);
+    };
+    const denied = runWizard(writer);
+    assert.deepEqual(denied.map(c => c.model), [classifier,writer]);
+    assert.doesNotMatch(JSON.stringify(denied), /private-message-marker/);
+    const cold = runWizard();
+    assert.deepEqual(cold.map(c => c.model), [classifier,writer,classifier,writer]);
+    assert.match(cold[2].input, /private-message-marker/);
+    assert.match(cold[3].input, /taskCharacter/);
+    assert.doesNotMatch(cold[3].input, /private-(message|topic)-marker/);
+    const warm = runWizard();
+    assert.deepEqual(warm.map(c => c.model), [writer,writer]);
+    assert.doesNotMatch(JSON.stringify(warm), /private-(message|topic)-marker/);
+  });
+}
 
 test('existing symlink cannot redirect report writes', {skip:process.platform==='win32'}, (t) => {
   const {root}=fixture(t);const link=path.join(root,'report');const file=path.join(root,'data');

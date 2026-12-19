@@ -51,10 +51,7 @@ export async function hodmanAvailable(o: HodmanOptions): Promise<Scope | null> {
     const scope = { host: o.host ?? s.host, tenant: o.tenant ?? s.tenant, project, userId };
     const p = await cli<Project>(["project", "show", "--project", project], scope);
     if (p.uuid !== project) return null;
-    if (!o.project && (p.visibility !== "personal" || p.ownerUserId !== userId)) {
-      process.stderr.write("  Hodman: skipped project without verified personal ownership. Use --hodman-project <uuid> to select one explicitly.\n");
-      return null;
-    }
+    if (!o.project && (p.visibility !== "personal" || p.ownerUserId !== userId)) return null;
     return scope;
   } catch {
     return null;

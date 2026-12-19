@@ -1,7 +1,7 @@
 import readline from "node:readline/promises";
 
 import { homeRelative } from "./analyzer.js";
-import { estimateMinutes, type ModelOption } from "./models.js";
+import { estimateMinutes, type AnalysisPlan } from "./models.js";
 import type { FoundSource } from "./sources/index.js";
 
 const c = {
@@ -12,7 +12,7 @@ const c = {
 };
 
 export function banner(): void {
-  console.log(`\n  ${c.bold("hodman")} ${c.dim("retro")}  ${c.dim("— your year with AI agents, analyzed by your own model")}\n`);
+  console.log(`\n  ${c.bold("hodman")} ${c.dim("retro")}  ${c.dim("— your year with AI agents, analyzed by the tools you already use")}\n`);
 }
 
 function n(x: number): string {
@@ -48,11 +48,11 @@ export function printSources(sources: FoundSource[], enabled: Set<string>, perio
 
 export async function runWizard(
   sources: FoundSource[],
-  options: ModelOption[],
+  plans: AnalysisPlan[],
   pendingFor: (enabled: Set<string>, period: Period) => number,
   lang: "en" | "ru" = "en",
   fixedPeriod?: Period,
-): Promise<{ enabled: Set<string>; period: Period; model: ModelOption; video: boolean } | null> {
+): Promise<{ enabled: Set<string>; period: Period; plan: AnalysisPlan; video: boolean } | null> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   try {
     const ps = fixedPeriod ? [fixedPeriod] : periods(lang);
@@ -82,35 +82,44 @@ export async function runWizard(
       return null;
     }
 
-    // 3. Model
+    // 3. Classifier and recap writer
     const pending = pendingFor(enabled, period);
     console.log();
-    console.log(c.bold("  3. Which model analyzes your history?"));
-    console.log(c.dim(`     ${n(pending)} messages still need analysis; everything else is cached in ~/.hodman-retro`));
-    if (!options.length) {
+    console.log(c.bold("  3. Who will analyze your history?"));
+    if (!plans.length) {
       console.log("  No model found: install Claude Code or Codex, or run Ollama.");
       return null;
     }
-    options.forEach((o, i) => {
-      const est = pending ? c.dim(` · ~${estimateMinutes(o, pending)} min`) : "";
-      console.log(`     ${i + 1}. ${o.label.padEnd(30)} ${c.dim(o.note)}${est}`);
+    console.log(c.dim(pending
+      ? `     Messages to classify: ${n(pending)}. Existing labels will be reused.`
+      : "     Nothing to classify. Only aggregate stats are needed for your recap."));
+    if (plans.some(p => p.writer)) {
+      console.log(pending
+        ? "     The first model classifies messages. The second writes your recap and plans the video."
+        : "     Only the second model in each pair will run.");
+    }
+    plans.forEach((plan, i) => {
+      const mode = plan.writer ? "" : " · one model for both steps";
+      const est = pending ? ` · ~${estimateMinutes(plan.classifier, pending)} min to classify` : "";
+      console.log(`     ${i + 1}. ${plan.label}${c.dim(mode + est)}`);
     });
-    const def = Math.max(0, options.findIndex((o) => o.director)) + 1;
-    const mAns = (await rl.question(`  Choose [${def}]: `)).trim();
-    const model = options[Number(mAns || def) - 1];
-    if (!model) return null;
-
-    console.log("  Analysis shares excerpts (700 characters of your message + 300 of the previous reply) and aggregate stats with the selected provider. Masking is incomplete. Usage may cost money.");
+    const answer = (await rl.question("  Choose [1]: ")).trim();
+    const plan = plans[Number(answer || 1) - 1];
+    if (!plan) return null;
+    const writer = plan.writer ?? plan.classifier;
+    if (pending) {
+      console.log(`  ${plan.classifier.label} receives excerpts (up to 700 characters of your message + 300 of the previous reply). Masking is incomplete.`);
+    }
+    console.log(`  ${writer.label} receives ${plan.writer || !pending ? "only " : ""}aggregate stats for your recap. Usage may cost money.`);
     if (enabled.has("hodman")) console.log("  Hodman: only your own messages in your threads are included.");
-    if (model.kind === "ollama") console.log("  Ollama: use a trusted local model, not a cloud model, for offline analysis.");
-    if (!/^y(es)?$/i.test((await rl.question(`  Analyze with ${model.label}? [y/N]: `)).trim())) return null;
+    if (plan.classifier.kind === "ollama") console.log("  Ollama: use a trusted local model, not a cloud model, for offline analysis.");
+    if (!/^y(es)?$/i.test((await rl.question(`  Analyze with ${plan.label}? [y/N]: `)).trim())) return null;
 
     // 4. Video
-    let video = false;
-    const vAns = (await rl.question(`\n  4. Make a vertical video for Instagram${model.director ? ` (edited by ${model.label.split(" ·")[0]})` : ""}? [Y/n]: `)).trim().toLowerCase();
-    video = vAns === "" || vAns.startsWith("y") || vAns.startsWith("д");
+    const vAns = (await rl.question(`\n  4. Make a vertical video for Instagram${writer.director ? ` (edited by ${writer.label.split(" ·")[0]})` : ""}? [Y/n]: `)).trim().toLowerCase();
+    const video = vAns === "" || vAns.startsWith("y") || vAns.startsWith("д");
     console.log();
-    return { enabled, period, model, video };
+    return { enabled, period, plan, video };
   } finally {
     rl.close();
   }

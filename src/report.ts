@@ -2,6 +2,9 @@ import { randomBytes } from "node:crypto";
 import type { ReportData } from "./stats.js";
 import { ROLES, STARTS, TYPES } from "./taxonomy.js";
 import { YIR_SCRIPT } from "./yir-client.js";
+import { agentReview } from "./review.js";
+import { mountReview } from "./review-client.js";
+import { recordCanvas } from "./record-client.js";
 
 /**
  * A single self-contained HTML file: no network, no external fonts or scripts. The data is
@@ -14,6 +17,8 @@ export function renderReport(data: ReportData, examples = false): string {
   const pick = (o: Record<string, { en: string; ru: string }>) => Object.fromEntries(Object.entries(o).map(([id, c]) => [id, { en: c.en, ru: c.ru }]));
   const labels = { categories: pick(TYPES), roles: pick(ROLES), starts: pick(STARTS) };
   const json = JSON.stringify({ data, labels }).replace(/</g, "\\u003c");
+  const review = agentReview(data);
+  const reviewScript = review ? `(${mountReview.toString()})(${JSON.stringify(review).replace(/</g, "\\u003c")}, recordCanvas);` : "";
   const title = data.lang === "ru" ? "Итоги года с ИИ-агентами" : "Your year with AI agents";
   return `<!doctype html>
 <html lang="${data.lang}">
@@ -29,6 +34,8 @@ export function renderReport(data: ReportData, examples = false): string {
 <script type="application/json" id="retro-data">${json}</script>
 <div id="app"></div>
 <script nonce="${nonce}">${SCRIPT}</script>
+<script nonce="${nonce}">const recordCanvas = ${recordCanvas.toString()};</script>
+<script nonce="${nonce}">${reviewScript}</script>
 <script nonce="${nonce}">${YIR_SCRIPT}</script>
 </body>
 </html>
@@ -85,6 +92,15 @@ table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;p
 .note{font-size:13px;color:var(--muted);margin-top:10px}
 .big{font-size:44px;font-weight:800;letter-spacing:-.02em;line-height:1;font-variant-numeric:tabular-nums}
 footer{padding:44px 0 80px;color:var(--muted);font-size:14px;border-top:1px solid var(--line)}
+#mood .card{overflow-x:auto}
+#review{scroll-margin-top:52px}
+.review-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:0 48px;align-items:center}
+.review-intro{align-self:end}.review-actions{align-self:start;max-width:510px}
+#review canvas{grid-column:2;grid-row:1/3;display:block;width:min(100%,40vh);height:auto;justify-self:center;border-radius:20px;box-shadow:var(--shadow)}
+#review .btn{min-height:44px;font-weight:600}#review .btn:disabled{opacity:.55;cursor:wait}
+#review-files .row{margin:0}#review-progress:not(:empty){margin-top:10px;font-size:14px}
+@media(max-width:760px){#review{padding:28px 0}.review-layout{grid-template-columns:minmax(0,1fr);gap:16px}#review canvas{grid-area:auto;width:min(100%,36vh,360px)}.review-actions{justify-self:center}.review-actions .row{justify-content:center;gap:8px}.review-intro .sub{margin:0;font-size:14px}#review .btn{padding:7px 10px}#review-files{padding:12px}}
+@media(max-width:480px){.grid2{grid-template-columns:minmax(0,1fr)}#time .card,#tasks .card{overflow-x:auto}}
 #yir{padding:48px 0 56px;border-top:1px solid var(--line)}
 .player{display:grid;grid-template-columns:minmax(0,420px) 1fr;gap:32px;align-items:center}@media (max-width:860px){.player{grid-template-columns:1fr}}
 .stage{position:relative;aspect-ratio:9/16;width:100%;max-height:78vh;border-radius:22px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25);background:#0b1020;margin:0 auto}
@@ -155,6 +171,8 @@ h+='<section id="mood"><div class="wrap"><div class="num">'+T('Mood','Настр
 h+='<div class="card"><div class="row"><span class="seg"><button class="btn on" data-mv="month">'+T('By month','По месяцам')+'</button><button class="btn" data-mv="model">'+T('By model','По моделям')+'</button></span><span class="sp"></span><span class="legend" style="margin:0"><span><i class="dot" style="background:var(--bad)"></i>'+T('corrections','поправки')+'</span><span><i class="dot" style="background:var(--good)"></i>'+T('praise','похвала')+'</span></span></div><div id="moodchart"></div><div class="panel private" id="mpanel" hidden></div><p class="note">'+T('Models replaced each other over time: part of the difference is the time and the kind of work, not the model.','Модели сменяли друг друга: часть разницы объясняется временем и задачами, а не моделью.')+'</p></div>';
 h+='<div class="card" style="margin-top:16px"><table><tr><th>'+T('Model','Модель')+'</th><th>'+T('Period','Период')+'</th><th class="n">'+T('Messages','Сообщений')+'</th><th class="n">'+T('Corrections','Поправки')+'</th><th class="n">'+T('Praise','Похвала')+'</th></tr>'+mm.map(m=>'<tr><td><i class="dot" style="background:'+mcol(m.name)+'"></i> '+esc(m.name)+'</td><td class="muted">'+esc(m.from)+' — '+esc(m.to)+'</td><td class="n">'+fmt(m.n)+'</td><td class="n">'+pct(m.corrections/m.n)+'</td><td class="n">'+pct(m.praise/m.n)+'</td></tr>').join('')+'</table></div></div></section>';
 
+if(D.months.length)h+='<section id="review"></section>';
+
 // 6. Time
 h+='<section id="time"><div class="wrap"><div class="num">'+T('Your time','Ваше время')+'</div><h2>'+timeHeadline()+'</h2><p class="sub">'+T('Every sector is an hour of the day; colours are kinds of work.','Каждый сектор — час суток, цвет — вид работы.')+'</p><div class="grid2"><div class="card"><div class="row"><span class="seg"><button class="btn on" data-tm="all">'+T('All','Все')+'</button><button class="btn" data-tm="weekday">'+T('Weekdays','Будни')+'</button><button class="btn" data-tm="weekend">'+T('Weekends','Выходные')+'</button></span></div><div id="clock"></div>'+workLegend('clock')+' </div><div class="card"><b>'+T('Days of the week','Дни недели')+'</b>'+weekdayBars()+'<div style="margin-top:18px"><b>'+T('What you do when','Что вы делаете в какое время')+'</b>'+slotTable()+'</div></div></div></div></section>';
 
@@ -162,6 +180,7 @@ h+='<div id="yir-slot"></div>';
 h+='<footer><div class="wrap">© hodman retro · '+T('generated locally, analyzed by','сделано локально, анализ:')+' '+esc(D.analyzer)+' · '+esc(D.generatedAt.slice(0,10))+'<br>'+T('Review before sharing. Hiding examples does not remove them from this file.','Проверьте отчёт перед публикацией. Скрытие примеров не удаляет их из файла.')+'<br><br><a href="https://github.com/hodman-ai/hodman-retro">github.com/hodman-ai/hodman-retro</a> · by <a href="https://hodman.ai/?utm_source=retro&utm_medium=report&utm_campaign=footer">Hodman</a></div></footer>';
 document.getElementById('app').innerHTML=h;
 if(!D.changes.length)document.querySelector('[href="#change"]').hidden=true;
+if(D.months.length){const link=document.createElement('a');link.href='#review';link.textContent=T('Agent review','Отзыв агентов');document.querySelector('[href="#mood"]').after(link)}
 
 // ---------- builders
 function changeHeadline(){const up=D.changes.filter(c=>c.to>c.from).sort((a,b)=>(b.to-b.from)-(a.to-a.from))[0];const down=D.changes.filter(c=>c.to<c.from).sort((a,b)=>(a.to-a.from)-(b.to-b.from))[0];
