@@ -14,11 +14,41 @@ npx hodman-retro                     # interactive Year in Review
 
 ## How it works
 
-1. Choose a period and sources. Local discovery reads supported logs in memory to count messages and detect the language. Use `--sources` to restrict discovery before it starts.
-2. Choose Claude Code, Codex, or Ollama and confirm analysis. Availability, billing and limits depend on your provider. An OpenAI-compatible API is also supported via flags.
-3. Open the self-contained HTML report. Chrome, Chromium, Edge or Brave can also record a 9:16 video locally (MP4 or WebM depending on browser support). No browser is downloaded. No automatic posting.
+**Bring your own model.** Already signed in to Claude Code or Codex with a subscription? Retro can run the analysis through that same CLI on your computer, using the access you already have. You don't need a Hodman account or a separate Retro subscription.
 
-Reports and video default to `~/.hodman-retro/`. Re-running a period replaces the same output; use `--out` for a different filename.
+**The history you read and the model you ask are independent.** For example, you can ask Claude Code to analyze your Codex sessions, or have a local Ollama model analyze both.
+
+### 1. Find your conversations
+
+Start with `npx hodman-retro scan` to see which histories Retro can read without calling a model. The wizard reads supported local logs in memory, counts messages and detects your writing language. Pick a date range and the sources to include. To limit what Retro reads *before* discovery, pass `--sources claude-code,codex`. To get an English report regardless of your chat language, add `--lang en`.
+
+### 2. Choose who does the analysis
+
+The wizard checks for installed agent CLIs and a running Ollama server. Choose a model and confirm before analysis starts.
+
+| Choice | What Retro runs on your machine | Where inference happens |
+|---|---|---|
+| Claude Code | Your installed `claude` CLI, with tools disabled | Through the provider configured for Claude Code |
+| Codex | Your installed `codex exec` in an ephemeral, read-only session | Through Codex, using your CLI credentials |
+| Ollama | Requests to your Ollama server on `127.0.0.1:11434` | On your machine **if you select a locally hosted model** |
+
+**A local CLI is not the same as a local model.** With a subscription-backed CLI, analysis can use your plan's allowance. Model access and usage limits still apply. If your CLI uses an API key instead, the provider may bill you separately. Retro does not proxy model requests through Hodman. You can also explicitly configure a direct OpenAI-compatible API using flags.
+
+For a private run, use a trusted local Ollama model with local logs only. For a first look on a subscription, try `npx hodman-retro --limit 100` before committing a year's worth of messages.
+
+### 3. Turn conversations into patterns
+
+Retro sends the selected analyzer short excerpts of uncached messages in batches of up to 40. The model labels the kind of work, how you framed the request, and signs of praise or correction. Retro then calculates the charts locally. A separate model request uses aggregate statistics to write the story behind your slides.
+
+That distinction matters: the model interprets the conversation, but code counts the labels. You can see whether debugging gave way to architecture, which models got which kinds of work, and how often a request led to another round of edits. See [Reading the charts](#reading-the-charts) for what those signals can and cannot tell you.
+
+Classifications are cached in local SQLite. A repeat run can reuse them, even if you switch models. The access check and story request still run. See [Privacy and data flow](#privacy-and-data-flow) for exactly what leaves your machine when you choose a hosted model.
+
+### 4. Explore and share
+
+Open the self-contained HTML report in your browser. Switch between counts and percentages, compare models and quarters, or download a slide as a PNG. Chrome, Chromium, Edge or Brave can also record a vertical 9:16 video locally (MP4 or WebM depending on browser support). Retro doesn't download a browser or post anything for you.
+
+Reports and video default to `~/.hodman-retro/`. Re-running a period replaces the same output; use `--out` for a different filename. Message examples are excluded by default. Review the report before sharing it.
 
 ## Sources
 
