@@ -2,6 +2,10 @@
 
 **What changed in the work you gave AI this year?** Explore your mix of work week by week, how you briefed agents, when you corrected them, and which models you used. Export a slide or a vertical video. No Retro account, telemetry, install scripts or runtime npm dependencies.
 
+![A year of 7,613 messages to AI agents, broken down by week and type of work](docs/screenshots/01-year.png)
+
+## Quick start
+
 Requires Node.js 22.15+ (tested on macOS with Node 24). Install your own analyzer separately.
 
 ```sh
@@ -13,6 +17,26 @@ npx hodman-retro                     # interactive Year in Review
 **Before you scan:** A signed-in `hodman` CLI automatically checks only your current personal project. Use `--no-hodman` to skip the CLI entirely.
 
 **Before you analyze:** Retro runs on your computer, but the model you choose may run elsewhere. Classification sends excerpts to that model. Use a trusted local Ollama server and a local model for sensitive work. Never process someone else's messages without permission.
+
+## Inside the report
+
+### How often did you need another round of edits?
+
+Compare tasks that started with a spec, a ready-made prompt or a conversation. Each dot represents a task. The closer it is to the center, the fewer follow-up edits were observed.
+
+![Task briefs and follow-up edits, with a target chart for each model](docs/screenshots/02-tasks.png)
+
+### What did you work on after hours?
+
+Switch between weekdays and weekends to see when you were debugging, planning or shipping. The clock shows when you sent messages, not hours worked.
+
+![A 24-hour chart of work categories alongside a weekday breakdown](docs/screenshots/04-time.png)
+
+### Which model did you turn to for each kind of work?
+
+Hover over a category to highlight it across models. Click it to compare just that category as a share of each model’s messages.
+
+![Stacked bars comparing the mix of work across GPT and Claude models](docs/screenshots/06-models.png)
 
 ## How it works
 
