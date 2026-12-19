@@ -10,7 +10,7 @@ npx hodman-retro --limit 100         # try the wizard on a small sample
 npx hodman-retro                     # interactive Year in Review
 ```
 
-**Before you scan:** In the GitHub source, if `hodman` is on your PATH and signed in, Retro also reads accessible workspace threads, including shared work. Use `--no-hodman` to skip the CLI entirely. The npm release `0.3.0` still requires `--hodman` to enable this source.
+**Before you scan:** A signed-in `hodman` CLI automatically checks only your current personal project. Use `--no-hodman` to skip the CLI entirely.
 
 **Before you analyze:** Retro runs on your computer, but the model you choose may run elsewhere. Classification sends excerpts to that model. Use a trusted local Ollama server and a local model for sensitive work. Never process someone else's messages without permission.
 
@@ -48,7 +48,7 @@ Classifications are cached in local SQLite. A repeat run can reuse them, even if
 
 ### 4. Explore and share
 
-Open the self-contained HTML report in your browser. Switch between counts and percentages, compare models and quarters, or download a slide as a PNG. Chrome, Chromium, Edge or Brave can also record a vertical 9:16 video locally (MP4 or WebM depending on browser support). Retro doesn't download a browser or post anything for you.
+Open the self-contained HTML report in your browser. Hover over a work category to highlight it across models, weeks or hours. Click to isolate it, then click again or press Escape to reset. Model percentages use the original message totals. You can also download a slide as a PNG. Chrome, Chromium, Edge or Brave can also record a vertical 9:16 video locally (MP4 or WebM depending on browser support). Retro doesn't download a browser or post anything for you.
 
 Reports and video default to `~/.hodman-retro/`. Re-running a period replaces the same output; use `--out` for a different filename. Message examples are excluded by default. Review the report before sharing it.
 
@@ -62,9 +62,9 @@ Reports and video default to `~/.hodman-retro/`. Re-running a period replaces th
 | `cursor` | Cursor Composer data in `state.vscdb`, opened read-only |
 | `copilot` | VS Code workspace `chatSessions` |
 | `chatgpt`, `claude-ai` | Only exports you provide via `--import` (unzipped directory or JSON) |
-| `hodman` | **Automatic when installed and signed in.** Reads projects, tasks and threads in the current workspace through your `hodman` CLI. Use only with permission. Disable with `--no-hodman`. |
+| `hodman` | **Automatic when installed and signed in.** Reads only your messages in your own threads in the current personal project. Use only with permission. Disable with `--no-hodman`. |
 
-Hodman is optional. Retro never installs the CLI, signs you in or posts results to Hodman. When detected and authenticated, the CLI reads the workspace **before** period and source selection, including during `scan`. `--no-hodman` or a `--sources` list without `hodman` skips even the authentication check. Retro uses `auth status`, `project list`, `task list` and `thread messages`. To override CLI context, add `--hodman-host` and `--hodman-tenant`. Only explicitly human-labeled user turns count; that is not proof of individual authorship. Native threads and native turns are skipped to reduce overlap with local logs. Mixed-model threads, missing metadata and duplicated exports can still cause omissions or double counting. No source gets a ranking boost.
+Hodman is optional. Retro never installs the CLI, signs you in or posts results to Hodman. It never lists projects, even for admins. During discovery (including `scan`), `auth status` and `project show` must confirm the current project is personal and owned by you. To explicitly select one project, including a shared one, use `--hodman-project <uuid>` with permission. `--no-hodman` or a `--sources` list without `hodman` skips even the authentication check. `task list` must confirm both the project and thread user before `thread messages` runs. The CLI returns whole pages, which can include other people’s messages. Retro keeps only human turns with your exact author ID, omits assistant context and skips unverified authors. This can undercount older history. To override CLI context, add `--hodman-host` and `--hodman-tenant`. Native threads and native turns are skipped to reduce overlap with local logs. Mixed-model threads, missing metadata and duplicated exports can still cause omissions or double counting. No source gets a ranking boost.
 
 ## Privacy and data flow
 

@@ -35,17 +35,32 @@ test('no implicit upload, arbitrary agent executable or implicit third party API
 test('scan auto-detects a signed-in CLI; Hodman only counts explicit human, non-native turns and never caches threads', {skip:process.platform==='win32'}, (t) => {
   const {root,state,mock,run} = fixture(t);
   mock('hodman',`const fs=require('node:fs');fs.appendFileSync('calls',process.argv[2]+' '+process.argv[3]+'\\n');
-  const items=[{createdByType:'human'},{createdByType:'project'},{},{createdByType:'human',model:'claude-native:opus'}].map(x=>({...x,role:'user',textContent:'sample request'}));
-  console.log(JSON.stringify(process.argv[2]==='auth'?{authenticated:true}:{result:process.argv[2]==='thread'?items:[{uuid:'demo'}]}))`);
+  const items=[{createdByType:'human',createdByUserId:'me'},{createdByType:'human',createdByUserId:'other'},{createdByType:'human'},{createdByType:'project',createdByUserId:'me'},{},{createdByType:'human',createdByUserId:'me',model:'claude-native:opus'}].map(x=>({...x,role:'user',textContent:'sample request'}));
+  const tasks=[{projectId:'p',userId:'me'},{projectId:'p',userId:'other'},{projectId:'p'},{projectId:'other',userId:'me'}].map(x=>({...x,uuid:'demo'}));
+  console.log(JSON.stringify({auth:{authenticated:true,user:{uuid:'me'},projectId:'p'},project:{uuid:'p',ownerUserId:'me',visibility:'personal'},thread:{result:items},task:{result:tasks}}[process.argv[2]]))`);
   assert.equal(run('scan','--no-hodman').status,0);
   assert.equal(run('scan','--sources','codex').status,0);
   assert.ok(!fs.existsSync(path.join(root,'calls')));
   const r=run('scan');
   assert.equal(r.status,0,r.stderr); assert.match(r.stdout,/Hodman\s+1 messages/);
-  assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status\nproject list\ntask list\nthread messages\n');
+  assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status\nproject show\ntask list\nthread messages\n');
   assert.ok(!fs.existsSync(state));
   assert.match(run('scan','--sources','hodman').stdout,/Hodman\s+1 messages/);
   assert.match(run('scan','--hodman').stdout,/Hodman\s+1 messages/);
+});
+
+test('admin access does not enumerate projects or read unverified work by default', {skip:process.platform==='win32'}, (t) => {
+  const {root,mock,run}=fixture(t);
+  const project='11111111-1111-1111-1111-111111111111';
+  for (const current of [{visibility:'tenant'}, {visibility:'personal',ownerUserId:'other'}, {}]) {
+    mock('hodman',`const cmd=process.argv.slice(2,4).join(' ');require('node:fs').appendFileSync('calls',cmd+';');
+    console.log(JSON.stringify({'auth status':{authenticated:true,isAdmin:true,user:{uuid:'me'},projectId:'${project}'},'project show':{uuid:'${project}',...${JSON.stringify(current)}},'task list':{result:[]}}[cmd]))`);
+    fs.writeFileSync(path.join(root,'calls'),'');
+    assert.equal(run('scan').status,0);
+    assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status;project show;');
+  }
+  assert.equal(run('scan','--hodman-project',project).status,0);
+  assert.ok(fs.readFileSync(path.join(root,'calls'),'utf8').endsWith('project show;task list;'));
 });
 
 test('signed-out CLI stops at auth status', {skip:process.platform==='win32'}, (t) => {

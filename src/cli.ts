@@ -34,7 +34,8 @@ Options (skip the wizard with -y):
   --sources <claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai,hodman>
   --import <path>                   ChatGPT / Claude.ai export folder or conversations.json (repeatable)
   --no-hodman                       skip the hodman CLI entirely (also during scan)
-  --hodman                          included by default if installed and signed in; reads shared work too
+  --hodman                          auto-detect your current personal project (default)
+  --hodman-project <uuid>           select one project, including a shared one; your own messages only
   --hodman-host <url> --hodman-tenant <name>
                                     Hodman threads through your hodman CLI (default: its current context)
   --examples                        embed private excerpts in HTML (off by default)
@@ -86,6 +87,7 @@ async function main() {
       since: { type: "string" },
       sources: { type: "string" },
       import: { type: "string", multiple: true },
+      "hodman-project": { type: "string" },
       "hodman-host": { type: "string" },
       "hodman-tenant": { type: "string" },
       hodman: { type: "boolean" },
@@ -154,11 +156,11 @@ async function main() {
   if (values.period !== undefined && !periods().some((p) => p.id === values.period)) throw new Error("Invalid period");
   const only = values.sources === undefined ? undefined : new Set(values.sources.split(",").map((s) => s.trim()));
   if (values.since === "") throw new Error("Invalid --since");
-  if (values.hodman && values["no-hodman"]) throw new Error("Conflicting Hodman options");
-  if (values["no-hodman"] && (values["hodman-host"] || values["hodman-tenant"] || only?.has("hodman"))) throw new Error("Conflicting Hodman options");
+  if (values["hodman-project"] !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(values["hodman-project"])) throw new Error("Invalid --hodman-project UUID");
+  if (values["no-hodman"] && (values.hodman || values["hodman-project"] || values["hodman-host"] || values["hodman-tenant"] || only?.has("hodman"))) throw new Error("Conflicting Hodman options");
   banner();
   process.stdout.write("  Looking for your agent history…\r");
-  const hodmanOpts = values["no-hodman"] ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
+  const hodmanOpts = values["no-hodman"] ? null : { project: values["hodman-project"], host: values["hodman-host"], tenant: values["hodman-tenant"] };
   const sources = await discoverSources(values.import ?? [], hodmanOpts, (s) => process.stdout.write(`\r\x1b[K  ${s}`), only);
   process.stdout.write("\r\x1b[K");
   if (!values.lang) {

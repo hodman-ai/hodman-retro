@@ -66,6 +66,14 @@ section{padding:52px 0;border-top:1px solid var(--line)}
 @media (max-width:820px){.grid2,.grid3{grid-template-columns:1fr}}
 .legend{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:13px;color:var(--text-2);margin-top:12px}
 .legend span{display:inline-flex;align-items:center;gap:6px;cursor:pointer;opacity:1}.legend span.dim{opacity:.35}
+.legend button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;font:inherit;color:inherit;cursor:pointer;padding:4px 0;border-radius:4px}
+.legend button[aria-pressed=true],.legend button:hover{color:var(--text);box-shadow:0 2px var(--ink)}
+.legend button.dim{opacity:.48}.legend button.dim:hover{opacity:1}
+[data-work]{transition:opacity .12s}.work-muted{opacity:.11}
+.model-row{display:grid;grid-template-columns:200px 1fr 90px;gap:12px;align-items:center;margin:7px 0}
+.model-track{display:flex;height:22px;border-radius:6px;overflow:hidden;background:var(--surface-2)}
+.model-value{text-align:right;font-variant-numeric:tabular-nums;line-height:1.2}.model-value small{display:block;font-size:11px;color:var(--muted)}
+@media(max-width:680px){.model-row{grid-template-columns:1fr 86px;gap:5px;margin:15px 0}.model-track{grid-row:2;grid-column:1/-1;height:15px}}
 .dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
 svg text{fill:var(--muted);font:12px system-ui,sans-serif}
 .mini h4{margin:0;font-size:15px}.mini .delta{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.mini .muted{font-size:13px}
@@ -109,7 +117,11 @@ function mcol(name){if(!name)return '#9aa3ad';const gptRe=/^gpt|codex|astra|sol|
  return gpt?'hsl('+Math.round(42-t*80)+',85%,'+Math.round(58-t*16)+'%)':claude?'hsl('+Math.round(205+t*60)+',75%,'+Math.round(68-t*14)+'%)':'hsl(215,10%,'+Math.round(65-t*20)+'%)'}
 const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
 const OC={first:'#1baf7a',second:'#f59e0b',long:'#e5484d'};
-let wmode='count',hl=null;
+let wmode='count';
+const filters={weekly:null,modelBars:null,clock:null};
+function countFor(by,k){return k==='other'?Object.entries(by).filter(([id])=>!TOP.includes(id)).reduce((a,[,n])=>a+n,0):(by[k]||0)}
+function workLegend(id){return '<div class="legend" data-for="'+id+'">'+KEYS.map(k=>'<button type="button" data-filter="'+k+'" aria-pressed="false" style="--ink:'+tcol(k)+'"><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</button>').join('')+'</div><div class="note">'+T('Hover to highlight. Click to compare one category. Click again to reset.','Наведи для подсветки. Нажми для сравнения одной категории. Повторное нажатие вернёт все.')+'</div>'}
+
 
 let h='';
 h+='<nav><div class="wrap"><b>hodman retro</b><a href="#year">'+T('Your year','Год')+'</a><a href="#change">'+T('What changed','Что изменилось')+'</a><a href="#models">'+T('Models','Модели')+'</a><a href="#tasks">'+T('How you set tasks','Постановка задач')+'</a><a href="#mood">'+T('Mood','Настроение')+'</a><a href="#time">'+T('Your time','Ваше время')+'</a><a href="#yir">'+T('Share','Поделиться')+'</a><span class="sp"></span><button class="btn" id="priv">'+T('Hide examples','Скрыть примеры')+'</button><button class="btn" id="theme">◐</button></div></nav>';
@@ -120,13 +132,13 @@ h+='<header class="hero wrap" id="year"><div class="kicker">'+esc(D.period.label
 h+='<h1>'+esc(D.story&&D.story.archetype?D.story.archetype:T('Your year with AI agents','Ваш год с ИИ-агентами'))+'</h1>';
 h+='<p class="lede">'+esc(D.story&&D.story.archetypeLine||'')+'</p>';
 h+='<div class="kpis">'+[[fmt(D.totals.messages),T('messages to agents','сообщений агентам')],[fmt(D.totals.episodes),T('tasks','задач')],[fmt(D.totals.activeDays),T('active days','активных дней')],[fmt(D.totals.models),T('models','моделей')],[D.totals.agents.join(' · '),T('tools','инструменты')]].map(([b,s])=>'<div class="kpi"><b>'+esc(b)+'</b><span>'+esc(s)+'</span></div>').join('')+'</div></header>';
-h+='<div class="wrap"><div class="card"><div class="row"><b>'+T('What you asked agents to do, week by week','Что вы поручали агентам, по неделям')+'</b><span class="sp"></span><span class="seg"><button class="btn on" data-wm="count">'+T('Count','Количество')+'</button><button class="btn" data-wm="share">'+T('Share','Доля')+'</button></span></div><div id="weekly"></div><div class="legend" id="wlegend"></div><div class="panel private" id="wpanel" hidden></div></div></div>';
+h+='<div class="wrap"><div class="card"><div class="row"><b>'+T('What you asked agents to do, week by week','Что вы поручали агентам, по неделям')+'</b><span class="sp"></span><span class="seg"><button class="btn on" data-wm="count">'+T('Count','Количество')+'</button><button class="btn" data-wm="share">'+T('Share','Доля')+'</button></span></div><div id="weekly"></div>'+workLegend('weekly')+'<div class="panel private" id="wpanel" hidden></div></div></div>';
 
 // 2. What changed
 if(D.changes.length)h+='<section id="change"><div class="wrap"><div class="num">'+T('What changed','Что изменилось')+'</div><h2>'+changeHeadline()+'</h2><p class="sub">'+T('First vs last three months with 30+ messages','Первые и последние три месяца с 30+ сообщениями')+' ('+esc(D.changeWindow.from)+' → '+esc(D.changeWindow.to)+')</p><div class="grid3">'+D.changes.slice(0,6).map(miniCard).join('')+'</div></div></section>';
 
 // 3. By model
-h+='<section id="models"><div class="wrap"><div class="num">'+T('Models','Модели')+'</div><h2>'+T('What each model worked on','Чем занималась каждая модель')+'</h2><p class="sub">'+T('Models with 50+ messages, by median usage date. Bars show the mix of work for each.','Модели с 50+ сообщениями, по медианной дате использования. Полоса — из чего состояла их работа.')+'</p><div class="card">'+modelBars()+'<div class="legend">'+KEYS.map(k=>'<span><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</span>').join('')+'</div></div></div></section>';
+h+='<section id="models"><div class="wrap"><div class="num">'+T('Models','Модели')+'</div><h2>'+T('What each model worked on','Чем занималась каждая модель')+'</h2><p class="sub">'+T('Models with 50+ messages, by median usage date. Bars show the mix of work for each.','Модели с 50+ сообщениями, по медианной дате использования. Полоса — из чего состояла их работа.')+'</p><div class="card"><div id="modelBars">'+modelBars()+'</div>'+workLegend('modelBars')+'</div></div></section>';
 
 // 4. How you set tasks + target
 const so=D.starts.overall,soT=sum(so);const tgt=D.target.overall;const known=tgt.first+tgt.second+tgt.long;
@@ -144,7 +156,7 @@ h+='<div class="card"><div class="row"><span class="seg"><button class="btn on" 
 h+='<div class="card" style="margin-top:16px"><table><tr><th>'+T('Model','Модель')+'</th><th>'+T('Period','Период')+'</th><th class="n">'+T('Messages','Сообщений')+'</th><th class="n">'+T('Corrections','Поправки')+'</th><th class="n">'+T('Praise','Похвала')+'</th></tr>'+mm.map(m=>'<tr><td><i class="dot" style="background:'+mcol(m.name)+'"></i> '+esc(m.name)+'</td><td class="muted">'+esc(m.from)+' — '+esc(m.to)+'</td><td class="n">'+fmt(m.n)+'</td><td class="n">'+pct(m.corrections/m.n)+'</td><td class="n">'+pct(m.praise/m.n)+'</td></tr>').join('')+'</table></div></div></section>';
 
 // 6. Time
-h+='<section id="time"><div class="wrap"><div class="num">'+T('Your time','Ваше время')+'</div><h2>'+timeHeadline()+'</h2><p class="sub">'+T('Every sector is an hour of the day; colours are kinds of work.','Каждый сектор — час суток, цвет — вид работы.')+'</p><div class="grid2"><div class="card"><div class="row"><span class="seg"><button class="btn on" data-tm="all">'+T('All','Все')+'</button><button class="btn" data-tm="weekday">'+T('Weekdays','Будни')+'</button><button class="btn" data-tm="weekend">'+T('Weekends','Выходные')+'</button></span></div><div id="clock"></div></div><div class="card"><b>'+T('Days of the week','Дни недели')+'</b>'+weekdayBars()+'<div style="margin-top:18px"><b>'+T('What you do when','Что вы делаете в какое время')+'</b>'+slotTable()+'</div></div></div></div></section>';
+h+='<section id="time"><div class="wrap"><div class="num">'+T('Your time','Ваше время')+'</div><h2>'+timeHeadline()+'</h2><p class="sub">'+T('Every sector is an hour of the day; colours are kinds of work.','Каждый сектор — час суток, цвет — вид работы.')+'</p><div class="grid2"><div class="card"><div class="row"><span class="seg"><button class="btn on" data-tm="all">'+T('All','Все')+'</button><button class="btn" data-tm="weekday">'+T('Weekdays','Будни')+'</button><button class="btn" data-tm="weekend">'+T('Weekends','Выходные')+'</button></span></div><div id="clock"></div>'+workLegend('clock')+' </div><div class="card"><b>'+T('Days of the week','Дни недели')+'</b>'+weekdayBars()+'<div style="margin-top:18px"><b>'+T('What you do when','Что вы делаете в какое время')+'</b>'+slotTable()+'</div></div></div></div></section>';
 
 h+='<div id="yir-slot"></div>';
 h+='<footer><div class="wrap">© hodman retro · '+T('generated locally, analyzed by','сделано локально, анализ:')+' '+esc(D.analyzer)+' · '+esc(D.generatedAt.slice(0,10))+'<br>'+T('Review before sharing. Hiding examples does not remove them from this file.','Проверьте отчёт перед публикацией. Скрытие примеров не удаляет их из файла.')+'<br><br><a href="https://github.com/hodman-ai/hodman-retro">github.com/hodman-ai/hodman-retro</a> · by <a href="https://hodman.ai/?utm_source=retro&utm_medium=report&utm_campaign=footer">Hodman</a></div></footer>';
@@ -157,8 +169,12 @@ function changeHeadline(){const up=D.changes.filter(c=>c.to>c.from).sort((a,b)=>
  return T(cat(down.type)+' went from '+pct(down.from)+' to '+pct(down.to)+', '+cat(up.type).toLowerCase()+' grew to '+pct(up.to),cat(down.type)+': '+pct(down.from)+' → '+pct(down.to)+', а '+cat(up.type).toLowerCase()+' выросли до '+pct(up.to))}
 function miniCard(c){const d=c.to-c.from;const s=c.series;const max=Math.max(...s,0.01);const w=280,hh=60;const pts=s.map((v,i)=>(i*(w/(Math.max(1,s.length-1))))+','+(hh-4-v/max*(hh-10))).join(' ');
  return '<div class="card mini" data-type="'+c.type+'" style="cursor:pointer"><h4><i class="dot" style="background:'+tcol(c.type)+'"></i> '+esc(cat(c.type))+'</h4><div class="delta '+(d>=0?'up':'down')+'">'+pct(c.from)+' → '+pct(c.to)+' '+(d>=0?'↑':'↓')+'</div><svg viewBox="0 0 '+w+' '+hh+'" width="100%" height="'+hh+'"><polyline points="'+pts+'" fill="none" stroke="'+tcol(c.type)+'" stroke-width="2.5"/></svg><div class="panel private" hidden></div></div>'}
-function modelBars(){return D.byModel.map(m=>{const t=m.n;let x=0;const segs=KEYS.map(k=>{const v=k==='other'?Object.entries(m.byType).filter(([id])=>!TOP.includes(id)).reduce((a,[,n])=>a+n,0):(m.byType[k]||0);const w=v/t*100;const r='<i title="'+esc(cat(k))+' '+pct(v/t)+'" style="display:block;height:100%;width:'+w+'%;background:'+tcol(k)+'"></i>';x+=w;return r}).join('');
- return '<div style="display:grid;grid-template-columns:200px 1fr 70px;gap:12px;align-items:center;margin:7px 0"><div><i class="dot" style="background:'+mcol(m.name)+'"></i> '+esc(m.name)+'<div class="muted" style="font-size:12px">'+esc(m.from.slice(0,7))+' — '+esc(m.to.slice(0,7))+'</div></div><div style="display:flex;height:22px;border-radius:6px;overflow:hidden">'+segs+'</div><div class="muted" style="text-align:right">'+fmt(t)+'</div></div>'}).join('')}
+function modelBars(){const key=filters.modelBars;
+ return D.byModel.map(m=>{
+  const segs=(key?[key]:KEYS).map(k=>{const n=countFor(m.byType,k),ratio=n/m.n;
+   return '<i data-work="'+k+'" title="'+esc(cat(k))+' · '+fmt(n)+' / '+fmt(m.n)+' · '+pct(ratio)+'" style="width:'+ratio*100+'%;background:'+tcol(k)+'"></i>'}).join('');
+  const value=key?'<b>'+pct(countFor(m.byType,key)/m.n)+'</b><small>'+fmt(countFor(m.byType,key))+' / '+fmt(m.n)+'</small>':fmt(m.n);
+  return '<div class="model-row"><div><i class="dot" style="background:'+mcol(m.name)+'"></i> '+esc(m.name)+'<div class="muted" style="font-size:12px">'+esc(m.from.slice(0,7))+' — '+esc(m.to.slice(0,7))+'</div></div><div class="model-track">'+segs+'</div><div class="model-value">'+value+'</div></div>'}).join('')}
 function startCol(k){return {spec:'#0d9488',prompt:'#2a78d6',generated:'#8e4ec6',discuss:'#f59e0b'}[k]||'#9aa3ad'}
 function barRow(label,v,c,right){return '<div style="display:grid;grid-template-columns:190px 1fr 80px;gap:10px;align-items:center;margin:6px 0"><span>'+esc(label)+'</span><div style="height:18px;background:var(--surface-2);border-radius:5px;overflow:hidden"><i style="display:block;height:100%;width:'+(v*100)+'%;background:'+c+'"></i></div><span class="muted" style="text-align:right">'+pct(v)+' · '+right+'</span></div>'}
 function quarterStarts(){return D.starts.byQuarter.map(q=>{const t=sum(q.counts)||1;return '<div style="display:grid;grid-template-columns:90px 1fr 60px;gap:10px;align-items:center;margin:6px 0"><span class="muted">'+esc(q.quarter)+'</span><div style="display:flex;height:16px;border-radius:5px;overflow:hidden">'+Object.keys(L.starts).map(k=>'<i title="'+esc(st(k))+'" style="display:block;height:100%;width:'+((q.counts[k]||0)/t*100)+'%;background:'+startCol(k)+'"></i>').join('')+'</div><span class="muted" style="text-align:right">'+fmt(t)+'</span></div>'}).join('')+'<div class="legend">'+Object.keys(L.starts).map(k=>'<span><i class="dot" style="background:'+startCol(k)+'"></i>'+esc(st(k))+'</span>').join('')+'</div>'}
@@ -182,10 +198,10 @@ function timeHeadline(){const t=D.time;return T(pct(t.nightShare)+' at night, '+
 function clock(mode){const S=420,c=S/2,R0=60,R1=190;const hs=D.time.hours;const val=h=>mode==='weekday'?h.weekday:mode==='weekend'?h.weekend:h.all;const max=Math.max(...hs.map(val),1);let s='<svg viewBox="0 0 '+S+' '+S+'" width="100%" style="max-width:440px;display:block;margin:0 auto">';
  s+='<circle cx="'+c+'" cy="'+c+'" r="'+R1+'" fill="none" stroke="var(--grid)"/><circle cx="'+c+'" cy="'+c+'" r="'+R0+'" fill="none" stroke="var(--grid)"/>';
  hs.forEach((h,i)=>{const total=val(h);if(!total)return;const by=mode==='weekend'?h.byTypeWeekend:mode==='weekday'?subtract(h.byType,h.byTypeWeekend):h.byType;const a0=-Math.PI/2+i/24*Math.PI*2+0.012,a1=-Math.PI/2+(i+1)/24*Math.PI*2-0.012;let r=R0;const len=(R1-R0)*total/max;
-  KEYS.forEach(k=>{const v=k==='other'?Object.entries(by).filter(([id])=>!TOP.includes(id)).reduce((x,[,n])=>x+n,0):(by[k]||0);if(!v)return;const r2=r+len*v/total;s+='<path d="'+arc(c,r,r2,a0,a1)+'" fill="'+tcol(k)+'"><title>'+i+':00 · '+esc(cat(k))+' '+v+'</title></path>';r=r2})});
+  KEYS.forEach(k=>{if(filters.clock&&filters.clock!==k)return;const v=countFor(by,k);if(!v)return;const r2=r+len*v/total;s+='<path data-work="'+k+'" d="'+arc(c,r,r2,a0,a1)+'" fill="'+tcol(k)+'"><title>'+i+':00 · '+esc(cat(k))+' '+v+'</title></path>';r=r2})});
  for(let i=0;i<24;i+=3){const a=-Math.PI/2+i/24*Math.PI*2;s+='<text x="'+(c+Math.cos(a)*(R1+14))+'" y="'+(c+Math.sin(a)*(R1+14)+4)+'" text-anchor="middle">'+i+'</text>'}
  s+='<text x="'+c+'" y="'+(c+6)+'" text-anchor="middle" style="font:700 18px system-ui;fill:var(--text)">'+pct(D.time.nightShare)+'</text><text x="'+c+'" y="'+(c+24)+'" text-anchor="middle">'+T('at night','ночью')+'</text>';
- return s+'</svg><div class="legend">'+KEYS.map(k=>'<span><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</span>').join('')+'</div>'}
+ return s+'</svg>'}
 function subtract(a,b){const o={};for(const k in a)o[k]=(a[k]||0)-((b||{})[k]||0);return o}
 function arc(c,r1,r2,a0,a1){const p=(r,a)=>(c+Math.cos(a)*r).toFixed(1)+' '+(c+Math.sin(a)*r).toFixed(1);return 'M'+p(r1,a0)+' L'+p(r2,a0)+' A'+r2+' '+r2+' 0 0 1 '+p(r2,a1)+' L'+p(r1,a1)+' A'+r1+' '+r1+' 0 0 0 '+p(r1,a0)+' Z'}
 function weekdayBars(){const wd=D.time.weekdays;const max=Math.max(...wd,1);const names=ru?['Пн','Вт','Ср','Чт','Пт','Сб','Вс']:['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];return '<div style="display:flex;gap:8px;align-items:flex-end;height:120px;margin-top:12px">'+wd.map((v,i)=>'<div style="flex:1;text-align:center"><div style="height:'+(v/max*96)+'px;background:'+(i>=5?'var(--good)':'var(--accent)')+';border-radius:5px 5px 0 0" title="'+v+'"></div><div class="muted" style="font-size:12px">'+names[i]+'</div></div>').join('')+'</div>'}
@@ -195,23 +211,44 @@ function slotTable(){const slots=[[T('Night 0–6','Ночь 0–6'),0,6],[T('Mo
 // ---------- weekly chart
 function weekly(){const Wk=D.weekly;const W=1060,H=320,pl=36,pb=44,ribbon=14;const bw=(W-pl)/Wk.length;const max=Math.max(...Wk.map(w=>w.total),1);let s='<svg viewBox="0 0 '+W+' '+(H+ribbon+26)+'" width="100%">';
  for(let g=0;g<=4;g++){const y=H-pb-(H-pb-10)*g/4;s+='<line x1="'+pl+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/><text x="0" y="'+(y+4)+'">'+(wmode==='share'?Math.round(g*25)+'%':fmt(max*g/4))+'</text>'}
- Wk.forEach((w,i)=>{let y=H-pb;KEYS.forEach(k=>{const v=k==='other'?Object.entries(w.byType).filter(([id])=>!TOP.includes(id)).reduce((a,[,n])=>a+n,0):(w.byType[k]||0);if(!v)return;const ht=(wmode==='share'?v/w.total:v/max)*(H-pb-10);y-=ht;s+='<rect x="'+(pl+i*bw+0.5)+'" y="'+y+'" width="'+Math.max(1,bw-1)+'" height="'+ht+'" fill="'+tcol(k)+'" opacity="'+(hl&&hl!==k?0.15:1)+'" data-week="'+w.week+'" style="cursor:pointer"><title>'+esc(w.week)+' · '+esc(cat(k))+': '+v+'</title></rect>'});
+ Wk.forEach((w,i)=>{let y=H-pb;KEYS.forEach(k=>{if(filters.weekly&&filters.weekly!==k)return;const v=countFor(w.byType,k);if(!v)return;const ht=(wmode==='share'?v/w.total:v/max)*(H-pb-10);y-=ht;s+='<rect x="'+(pl+i*bw+0.5)+'" y="'+y+'" width="'+Math.max(1,bw-1)+'" height="'+ht+'" fill="'+tcol(k)+'" data-work="'+k+'" data-week="'+w.week+'" style="cursor:pointer"><title>'+esc(w.week)+' · '+esc(cat(k))+': '+v+'</title></rect>'});
   s+='<rect x="'+(pl+i*bw)+'" y="'+(H-pb+8)+'" width="'+bw+'" height="'+ribbon+'" fill="'+mcol(w.model)+'"><title>'+esc(w.model||'')+'</title></rect>';
   const prev=Wk[i-1];if(!prev||prev.model!==w.model){let run=0;while(Wk[i+run]&&Wk[i+run].model===w.model)run++;if(run>=4)s+='<text x="'+(pl+i*bw+2)+'" y="'+(H-pb+ribbon+24)+'" style="font-size:11px">'+esc(w.model||'')+'</text>'}
 });
  const months=[];Wk.forEach((w,i)=>{const m=w.week.slice(0,7);if(!months.length||months[months.length-1].m!==m)months.push({m,i})});months.forEach(({m,i})=>{s+='<text x="'+(pl+i*bw+2)+'" y="'+(H-pb-(H-pb-10)-2)+'" style="font-size:11px">'+mon(m)+'</text><line x1="'+(pl+i*bw)+'" x2="'+(pl+i*bw)+'" y1="10" y2="'+(H-pb)+'" stroke="var(--grid)" stroke-dasharray="2 4"/>'});
  return s+'</svg><div class="note">'+T('The strip under the bars shows which model led each week.','Полоса под столбиками — какая модель вела эту неделю.')+'</div>'}
-function drawWeekly(){document.getElementById('weekly').innerHTML=weekly();document.getElementById('wlegend').innerHTML=KEYS.map(k=>'<span data-k="'+k+'" class="'+(hl&&hl!==k?'dim':'')+'"><i class="dot" style="background:'+tcol(k)+'"></i>'+esc(cat(k))+'</span>').join('')}
+function drawWeekly(){document.getElementById('weekly').innerHTML=weekly()}
+let clockMode='all';
+for(const legend of document.querySelectorAll('[data-for]')){
+ const id=legend.dataset.for, chart=document.getElementById(id), buttons=legend.querySelectorAll('button');
+ function highlight(key){
+  chart.querySelectorAll('[data-work]').forEach(el=>el.classList.toggle('work-muted',!!key&&key!==el.dataset.work));
+  buttons.forEach(b=>b.classList.toggle('dim',!!key&&key!==b.dataset.filter));
+ }
+ function select(key){
+  filters[id]=key;
+  chart.innerHTML=id==='weekly'?weekly():id==='clock'?clock(clockMode):modelBars();
+  buttons.forEach(b=>b.setAttribute('aria-pressed',String(key===b.dataset.filter)));
+  highlight(key);
+ }
+ for(const b of buttons){
+  const k=b.dataset.filter;
+  b.onmouseenter=b.onfocus=()=>highlight(filters[id]||k);
+  b.onmouseleave=b.onblur=()=>highlight(filters[id]);
+  b.onclick=()=>select(filters[id]===k?null:k);
+  b.onkeydown=e=>{if(e.key==='Escape')select(null)};
+ }
+}
 drawWeekly();renderTargets('byModel');document.getElementById('moodchart').innerHTML=moodChart('month');document.getElementById('clock').innerHTML=clock('all');
 
 // ---------- interactions
-document.addEventListener('click',e=>{const t=e.target.closest('[data-wm],[data-k],[data-week],[data-tg],[data-mv],[data-tm],[data-month],.mini');if(!t)return;
+document.addEventListener('click',e=>{const t=e.target.closest('[data-wm],[data-week],[data-tg],[data-mv],[data-tm],[data-month],.mini');if(!t)return;
  if(t.dataset.wm){wmode=t.dataset.wm;t.parentNode.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===t));drawWeekly()}
- else if(t.dataset.k){hl=hl===t.dataset.k?null:t.dataset.k;drawWeekly()}
+
  else if(t.dataset.week){const p=document.getElementById('wpanel');const ex=D.examples.byWeek[t.dataset.week]||[];p.hidden=false;p.innerHTML='<b>'+T('Week of ','Неделя с ')+esc(t.dataset.week)+'</b>'+(ex.length?ex.map(x=>'<div class="ex"><i class="dot" style="background:'+tcol(tkey(x.type))+'"></i> '+esc(x.text)+'</div>').join(''):'<div class="muted">'+T('No examples','Нет примеров')+'</div>')}
  else if(t.dataset.tg){t.parentNode.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===t));renderTargets(t.dataset.tg)}
  else if(t.dataset.mv){t.parentNode.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===t));document.getElementById('moodchart').innerHTML=moodChart(t.dataset.mv)}
- else if(t.dataset.tm){t.parentNode.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===t));document.getElementById('clock').innerHTML=clock(t.dataset.tm)}
+ else if(t.dataset.tm){t.parentNode.querySelectorAll('.btn').forEach(b=>b.classList.toggle('on',b===t));clockMode=t.dataset.tm;document.getElementById('clock').innerHTML=clock(clockMode)}
  else if(t.dataset.month){const p=document.getElementById('mpanel');const m=t.dataset.month;p.hidden=false;p.innerHTML='<b>'+mon(m)+' '+m.slice(0,4)+'</b><div style="margin-top:6px">'+T('Corrections','Поправки')+':</div>'+(D.examples.corrections[m]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')+'<div style="margin-top:6px">'+T('Praise','Похвала')+':</div>'+(D.examples.praise[m]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')}
  else if(t.classList.contains('mini')){const p=t.querySelector('.panel');p.hidden=!p.hidden;p.innerHTML=(D.examples.byType[t.dataset.type]||[]).map(x=>'<div class="ex">'+esc(x)+'</div>').join('')||'<div class="muted">—</div>'}
 });

@@ -43,19 +43,19 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
     else process.stderr.write(`  --import ${p}: no conversations.json found\n`);
   }
   if (hodman && (!only || only.has("hodman"))) {
-    const where = await hodmanAvailable(hodman);
-    if (where) {
-      process.stderr.write("  Hodman: reading accessible workspace threads, including shared work. Use --no-hodman to skip.\n");
+    const scope = await hodmanAvailable(hodman);
+    if (scope) {
+      process.stderr.write("  Hodman: reading your own threads in one project. Use --no-hodman to skip.\n");
       let cached: AgentRequest[] | null = null;
       try {
         onStatus?.("reading Hodman threads through the hodman CLI…");
-        cached = await readHodman(hodman, (d, t) => onStatus?.(`reading Hodman threads ${d}/${t}…`));
+        cached = await readHodman(scope, (d, t) => onStatus?.(`reading Hodman threads ${d}/${t}…`));
       } catch (e) {
         process.stderr.write(`  Hodman: could not read\n`);
       }
       if (cached) {
         const list = cached;
-        readers.push({ agent: "hodman", where: `hodman CLI · ${where}`, read: () => list });
+        readers.push({ agent: "hodman", where: `hodman CLI · ${scope.project}`, read: () => list });
       }
     }
   }

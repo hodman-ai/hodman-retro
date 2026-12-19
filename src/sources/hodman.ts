@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { hasCommand } from "../analyzer.js";
-import { cleanHumanText, tail } from "../clean.js";
+import { cleanHumanText } from "../clean.js";
 import type { AgentRequest } from "../types.js";
 
 const run = promisify(execFile);
@@ -12,10 +12,11 @@ const run = promisify(execFile);
  * Threads run by Claude Code or Codex natively on the user's Mac are skipped: their full logs are
  * already read from ~/.claude and ~/.codex. Raw thread responses are never cached.
  */
-type Project = { uuid: string; slug?: string; title?: string };
-type Thread = { uuid: string; name?: string; model?: string | null; updatedAt?: string; createdAt?: string; projectId?: string };
+type Project = { uuid: string; visibility?: string; ownerUserId?: string };
+type Thread = { uuid: string; userId?: string; model?: string | null; updatedAt?: string; createdAt?: string; projectId?: string };
 type Message = {
   role?: string;
+  createdByUserId?: string | null;
   createdByType?: string | null;
   textContent?: string | null;
   toolName?: string | null;
@@ -24,7 +25,8 @@ type Message = {
   contentType?: string | null;
 };
 
-export type HodmanOptions = { host?: string; tenant?: string };
+export type HodmanOptions = { host?: string; tenant?: string; project?: string };
+type Scope = HodmanOptions & { project: string; userId: string };
 
 function env(o: HodmanOptions): NodeJS.ProcessEnv {
   return { ...process.env, ...(o.host ? { HODMAN_HOST: o.host } : {}), ...(o.tenant ? { HODMAN_TENANT: o.tenant } : {}) };
@@ -38,11 +40,22 @@ async function cli<T>(args: string[], o: HodmanOptions): Promise<T> {
   return data;
 }
 
-export async function hodmanAvailable(o: HodmanOptions): Promise<string | null> {
+// Never enumerate projects, regardless of the signed-in account's privileges.
+export async function hodmanAvailable(o: HodmanOptions): Promise<Scope | null> {
   if (!hasCommand("hodman")) return null;
   try {
-    const s = await cli<{ authenticated?: boolean; host?: string; tenant?: string }>(["auth", "status"], o);
-    return s.authenticated ? `${o.host ?? s.host} · ${o.tenant ?? s.tenant}` : null;
+    const s = await cli<{ authenticated?: boolean; user?: { uuid?: string }; projectId?: string; host?: string; tenant?: string }>(["auth", "status"], o);
+    const userId = s.user?.uuid;
+    const project = o.project ?? s.projectId;
+    if (s.authenticated !== true || !userId || !project) return null;
+    const scope = { host: o.host ?? s.host, tenant: o.tenant ?? s.tenant, project, userId };
+    const p = await cli<Project>(["project", "show", "--project", project], scope);
+    if (p.uuid !== project) return null;
+    if (!o.project && (p.visibility !== "personal" || p.ownerUserId !== userId)) {
+      process.stderr.write("  Hodman: skipped project without verified personal ownership. Use --hodman-project <uuid> to select one explicitly.\n");
+      return null;
+    }
+    return scope;
   } catch {
     return null;
   }
@@ -66,13 +79,9 @@ function isNative(model: string | null | undefined): boolean {
   return Boolean(model && /^(claude-native|codex-native)/.test(model));
 }
 
-export async function readHodman(o: HodmanOptions, onProgress?: (done: number, total: number) => void): Promise<AgentRequest[]> {
-  const projects = await paged<Project>(["project", "list"], o, 100);
-  const threads: Array<Thread & { project: string }> = [];
-  for (const p of projects) {
-    const list = await paged<Thread>(["task", "list", "--project", p.uuid], o, 200);
-    for (const t of list) if (!isNative(t.model)) threads.push({ ...t, project: p.slug ?? p.title ?? "unknown" });
-  }
+export async function readHodman(o: Scope, onProgress?: (done: number, total: number) => void): Promise<AgentRequest[]> {
+  const tasks = await paged<Thread>(["task", "list", "--project", o.project], o, 200);
+  const threads = tasks.filter(t => t.uuid && t.projectId === o.project && t.userId === o.userId && !isNative(t.model));
   const out: AgentRequest[] = [];
   let done = 0, skipped = 0;
   const queue = [...threads];
@@ -85,34 +94,29 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
       } catch {
         skipped++;
       }
-      let lastReply = "";
+      let ownTurn = false;
       let n = 0;
       const local: AgentRequest[] = [];
       for (const m of messages) {
         if (m.role === "tool") {
           const last = local[local.length - 1];
-          if (last) last.steps = (last.steps ?? 0) + 1;
+          if (ownTurn && last) last.steps = (last.steps ?? 0) + 1;
           continue;
         }
-        if (m.role === "assistant") {
-          if (m.textContent) lastReply = m.textContent;
-          continue;
-        }
-        // Agent-written task briefs (createdByType "project") and system inputs are not the human's words.
         if (m.role !== "user") continue;
-        if (m.createdByType !== "human") { lastReply = ""; continue; }
-        // Turns run natively by Claude Code / Codex are already read from their local logs.
-        if (isNative(m.model)) { lastReply = ""; continue; }
+        ownTurn = false;
+        if (m.createdByType !== "human" || m.createdByUserId !== o.userId || isNative(m.model)) continue;
         const human = cleanHumanText(m.textContent ?? "");
         if (!human) continue;
+        ownTurn = true;
         local.push({
           id: `hd:${t.uuid}:${n++}`,
           agent: "hodman",
           sessionId: t.uuid,
-          project: t.project,
+          project: o.project,
           ts: m.createdAt ?? t.createdAt ?? new Date().toISOString(),
           text: human,
-          prevReply: tail(lastReply, 400),
+          prevReply: "", // Assistant context may quote a different workspace member.
           afterInterrupt: false,
           model: m.model ?? null,
           steps: 0,
