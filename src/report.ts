@@ -64,7 +64,7 @@ section{padding:52px 0;border-top:1px solid var(--line)}
 .dot{width:10px;height:10px;border-radius:3px;flex:none;display:inline-block}
 svg text{fill:var(--muted);font:12px system-ui,sans-serif}
 .mini h4{margin:0;font-size:15px}.mini .delta{font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums}.mini .muted{font-size:13px}
-.up{color:var(--good)}.down{color:var(--bad)}.muted{color:var(--muted)}
+.up,.down{color:var(--text)}.muted{color:var(--muted)}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:500}td.n{text-align:right;font-variant-numeric:tabular-nums}
 .panel{margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;font-size:14px;color:var(--text-2)}
 .panel .ex{border-left:3px solid var(--line);padding:4px 10px;margin:6px 0}
@@ -92,16 +92,16 @@ const fmt=n=>Math.round(n).toLocaleString(ru?'ru-RU':'en-US');
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const MON=ru?['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек']:['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const mon=m=>MON[+m.slice(5,7)-1];
-const TOP=D.topTypes.slice(0,8);const tkey=t=>TOP.includes(t)?t:'other';
-const TCOL=['#2a78d6','#e5484d','#14b8a6','#f59e0b','#8e4ec6','#eb6834','#1baf7a','#c2418a'];
+const TOP=D.topTypes.slice(0,10);const tkey=t=>TOP.includes(t)?t:'other';
+const TCOL=['#2a78d6','#e5484d','#14b8a6','#f59e0b','#8e4ec6','#eb6834','#1baf7a','#c2418a','#64748b','#a16207'];
 const tcol=t=>t==='other'?'#9aa3ad':TCOL[TOP.indexOf(t)]||'#9aa3ad';
 const KEYS=[...TOP,'other'];
 // Model colours: OpenAI warm, Anthropic cool, lightness by order of use.
 const MODELS=D.byModel.map(m=>m.name);
-function mcol(name){if(!name)return '#9aa3ad';const i=MODELS.indexOf(name);const gpt=/^gpt|codex|astra|sol|luna|terra/i.test(name);const claude=/claude|opus|sonnet|haiku|fable/i.test(name);
- const warm=['#fbbf24','#f59e0b','#f97316','#ea580c','#dc2626','#be123c','#9f1239'];const cool=['#93c5fd','#60a5fa','#3b82f6','#6366f1','#7c3aed'];
- const list=MODELS.filter(n=>gpt?/^gpt|codex|astra|sol|luna|terra/i.test(n):claude?/claude|opus|sonnet|haiku|fable/i.test(n):false);const k=Math.max(0,list.indexOf(name));
- return gpt?warm[k%warm.length]:claude?cool[k%cool.length]:['#94a3b8','#64748b','#a3a3a3'][i%3]}
+function mcol(name){if(!name)return '#9aa3ad';const gptRe=/^gpt|codex|astra|sol|luna|terra/i,claudeRe=/claude|opus|sonnet|haiku|fable/i;const gpt=gptRe.test(name),claude=claudeRe.test(name);
+ const list=MODELS.filter(n=>gpt?gptRe.test(n):claude?claudeRe.test(n):!gptRe.test(n)&&!claudeRe.test(n));const k=Math.max(0,list.indexOf(name)),t=list.length>1?k/(list.length-1):0;
+ // OpenAI: amber → crimson; Anthropic: sky → violet; lighter = earlier.
+ return gpt?'hsl('+Math.round(42-t*80)+',85%,'+Math.round(58-t*16)+'%)':claude?'hsl('+Math.round(205+t*60)+',75%,'+Math.round(68-t*14)+'%)':'hsl(215,10%,'+Math.round(65-t*20)+'%)'}
 const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
 const OC={first:'#1baf7a',second:'#f59e0b',long:'#e5484d'};
 let wmode='count',hl=null;
@@ -191,7 +191,7 @@ function weekly(){const Wk=D.weekly;const W=1060,H=320,pl=36,pb=44,ribbon=14;con
  for(let g=0;g<=4;g++){const y=H-pb-(H-pb-10)*g/4;s+='<line x1="'+pl+'" x2="'+W+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/><text x="0" y="'+(y+4)+'">'+(wmode==='share'?Math.round(g*25)+'%':fmt(max*g/4))+'</text>'}
  Wk.forEach((w,i)=>{let y=H-pb;KEYS.forEach(k=>{const v=k==='other'?Object.entries(w.byType).filter(([id])=>!TOP.includes(id)).reduce((a,[,n])=>a+n,0):(w.byType[k]||0);if(!v)return;const ht=(wmode==='share'?v/w.total:v/max)*(H-pb-10);y-=ht;s+='<rect x="'+(pl+i*bw+0.5)+'" y="'+y+'" width="'+Math.max(1,bw-1)+'" height="'+ht+'" fill="'+tcol(k)+'" opacity="'+(hl&&hl!==k?0.15:1)+'" data-week="'+w.week+'" style="cursor:pointer"><title>'+esc(w.week)+' · '+esc(cat(k))+': '+v+'</title></rect>'});
   s+='<rect x="'+(pl+i*bw)+'" y="'+(H-pb+8)+'" width="'+bw+'" height="'+ribbon+'" fill="'+mcol(w.model)+'"><title>'+esc(w.model||'')+'</title></rect>';
-  const prev=Wk[i-1];if(!prev||prev.model!==w.model)s+='<text x="'+(pl+i*bw+2)+'" y="'+(H-pb+ribbon+24)+'" style="font-size:11px">'+esc(w.model||'')+'</text>';
+  const prev=Wk[i-1];if(!prev||prev.model!==w.model){let run=0;while(Wk[i+run]&&Wk[i+run].model===w.model)run++;if(run>=4)s+='<text x="'+(pl+i*bw+2)+'" y="'+(H-pb+ribbon+24)+'" style="font-size:11px">'+esc(w.model||'')+'</text>'}
 });
  const months=[];Wk.forEach((w,i)=>{const m=w.week.slice(0,7);if(!months.length||months[months.length-1].m!==m)months.push({m,i})});months.forEach(({m,i})=>{s+='<text x="'+(pl+i*bw+2)+'" y="'+(H-pb-(H-pb-10)-2)+'" style="font-size:11px">'+mon(m)+'</text><line x1="'+(pl+i*bw)+'" x2="'+(pl+i*bw)+'" y1="10" y2="'+(H-pb)+'" stroke="var(--grid)" stroke-dasharray="2 4"/>'});
  return s+'</svg><div class="note">'+T('The strip under the bars shows which model led each week.','Полоса под столбиками — какая модель вела эту неделю.')+'</div>'}
