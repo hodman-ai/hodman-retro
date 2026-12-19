@@ -29,7 +29,7 @@ export type FoundSource = {
 };
 
 /** Reads every source present on this machine, plus exported browser chats passed with --import and Hodman threads through the hodman CLI. */
-export async function discoverSources(imports: string[] = [], hodman: HodmanOptions | null = null, onStatus?: (s: string) => void, only?: Set<string>): Promise<FoundSource[]> {
+export async function discoverSources(imports: string[] = [], hodman: HodmanOptions | null = {}, onStatus?: (s: string) => void, only?: Set<string>): Promise<FoundSource[]> {
   const readers: Array<{ agent: AgentId; where: string; read: () => AgentRequest[] }> = [
     { agent: "claude-code", where: claudeCodeRoot(), read: readClaudeCode },
     { agent: "codex", where: codexRoot(), read: readCodex },
@@ -45,6 +45,7 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
   if (hodman && (!only || only.has("hodman"))) {
     const where = await hodmanAvailable(hodman);
     if (where) {
+      process.stderr.write("  Hodman: reading accessible workspace threads, including shared work. Use --no-hodman to skip.\n");
       let cached: AgentRequest[] | null = null;
       try {
         onStatus?.("reading Hodman threads through the hodman CLI…");

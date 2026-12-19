@@ -5,10 +5,12 @@
 Requires Node.js 22.15+ (tested on macOS with Node 24). Install your own analyzer separately.
 
 ```sh
-npx hodman-retro scan                # local discovery, no inference
+npx hodman-retro scan                # discover sources, no inference
 npx hodman-retro --limit 100         # try the wizard on a small sample
 npx hodman-retro                     # interactive Year in Review
 ```
+
+**Before you scan:** In the GitHub source, if `hodman` is on your PATH and signed in, Retro also reads accessible workspace threads, including shared work. Use `--no-hodman` to skip the CLI entirely. The npm release `0.3.0` still requires `--hodman` to enable this source.
 
 **Before you analyze:** Retro runs on your computer, but the model you choose may run elsewhere. Classification sends excerpts to that model. Use a trusted local Ollama server and a local model for sensitive work. Never process someone else's messages without permission.
 
@@ -60,9 +62,9 @@ Reports and video default to `~/.hodman-retro/`. Re-running a period replaces th
 | `cursor` | Cursor Composer data in `state.vscdb`, opened read-only |
 | `copilot` | VS Code workspace `chatSessions` |
 | `chatgpt`, `claude-ai` | Only exports you provide via `--import` (unzipped directory or JSON) |
-| `hodman` | **Off by default.** `--hodman` uses your authenticated `hodman` CLI to read accessible projects, tasks and threads in the selected workspace, including shared work. Use only with permission. |
+| `hodman` | **Automatic when installed and signed in.** Reads projects, tasks and threads in the current workspace through your `hodman` CLI. Use only with permission. Disable with `--no-hodman`. |
 
-Hodman is optional. Retro does not sign you in or post results to Hodman. `--hodman` reads the workspace **before** period and source selection, including during `scan`. It uses `auth status`, `project list`, `task list` and `thread messages`. To override CLI context, add `--hodman-host` and `--hodman-tenant`. Only explicitly human-labeled user turns count; that is not proof of individual authorship. Native threads and native turns are skipped to reduce overlap with local logs. Mixed-model threads, missing metadata and duplicated exports can still cause omissions or double counting. No source gets a ranking boost.
+Hodman is optional. Retro never installs the CLI, signs you in or posts results to Hodman. When detected and authenticated, the CLI reads the workspace **before** period and source selection, including during `scan`. `--no-hodman` or a `--sources` list without `hodman` skips even the authentication check. Retro uses `auth status`, `project list`, `task list` and `thread messages`. To override CLI context, add `--hodman-host` and `--hodman-tenant`. Only explicitly human-labeled user turns count; that is not proof of individual authorship. Native threads and native turns are skipped to reduce overlap with local logs. Mixed-model threads, missing metadata and duplicated exports can still cause omissions or double counting. No source gets a ranking boost.
 
 ## Privacy and data flow
 
@@ -80,9 +82,9 @@ npx hodman-retro --sources claude-code,codex --analyzer ollama --model qwen3:8b 
 # Use only an unzipped browser export
 npx hodman-retro --sources chatgpt,claude-ai --import ./export --lang en
 # Non-interactive analysis explicitly consents to sharing excerpts
-npx hodman-retro --analyzer claude --model haiku --since 7d --yes --no-open --no-video
+npx hodman-retro --no-hodman --analyzer claude --model haiku --since 7d --yes --no-open --no-video
 # Custom API: specify the environment variable NAME, not a key
-npx hodman-retro --analyzer openai --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY --model deepseek-chat --yes
+npx hodman-retro --no-hodman --analyzer openai --base-url https://api.deepseek.com/v1 --api-key-env DEEPSEEK_API_KEY --model deepseek-chat --yes
 npx hodman-retro help
 ```
 

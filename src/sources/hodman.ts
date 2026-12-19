@@ -31,7 +31,7 @@ function env(o: HodmanOptions): NodeJS.ProcessEnv {
 }
 
 async function cli<T>(args: string[], o: HodmanOptions): Promise<T> {
-  const { stdout } = await run("hodman", args, { env: env(o), maxBuffer: 256 * 1024 * 1024 });
+  const { stdout } = await run("hodman", args, { env: env(o), timeout: args[0] === "auth" ? 10000 : 60000, maxBuffer: 256 * 1024 * 1024 });
   const data = JSON.parse(stdout) as T & { err?: string; status?: number };
   // The CLI exits 0 and prints {err, status} on API errors.
   if (data && typeof data === "object" && "err" in data && data.err) throw new Error(`hodman ${args.slice(0, 2).join(" ")}: ${data.err}`);

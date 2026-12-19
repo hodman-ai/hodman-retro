@@ -33,7 +33,8 @@ Options (skip the wizard with -y):
   --since <7d|30d|YYYY-MM-DD>       custom period (overrides --period)
   --sources <claude-code,codex,cline,cursor,copilot,chatgpt,claude-ai,hodman>
   --import <path>                   ChatGPT / Claude.ai export folder or conversations.json (repeatable)
-  --hodman                          opt in to reading all accessible projects in your current workspace
+  --no-hodman                       skip the hodman CLI entirely (also during scan)
+  --hodman                          included by default if installed and signed in; reads shared work too
   --hodman-host <url> --hodman-tenant <name>
                                     Hodman threads through your hodman CLI (default: its current context)
   --examples                        embed private excerpts in HTML (off by default)
@@ -154,10 +155,10 @@ async function main() {
   const only = values.sources === undefined ? undefined : new Set(values.sources.split(",").map((s) => s.trim()));
   if (values.since === "") throw new Error("Invalid --since");
   if (values.hodman && values["no-hodman"]) throw new Error("Conflicting Hodman options");
-  if (!values.hodman && (values["hodman-host"] || values["hodman-tenant"] || only?.has("hodman"))) throw new Error("Add --hodman to read all accessible projects in the workspace");
+  if (values["no-hodman"] && (values["hodman-host"] || values["hodman-tenant"] || only?.has("hodman"))) throw new Error("Conflicting Hodman options");
   banner();
   process.stdout.write("  Looking for your agent history…\r");
-  const hodmanOpts = !values.hodman ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
+  const hodmanOpts = values["no-hodman"] ? null : { host: values["hodman-host"], tenant: values["hodman-tenant"] };
   const sources = await discoverSources(values.import ?? [], hodmanOpts, (s) => process.stdout.write(`\r\x1b[K  ${s}`), only);
   process.stdout.write("\r\x1b[K");
   if (!values.lang) {

@@ -28,21 +28,31 @@ test('mask before truncating replies, including multi-line keys and connection s
 
 test('no implicit upload, arbitrary agent executable or implicit third party API key', (t) => {
   const {run} = fixture(t);
-  for (const args of [[],['-y'],['--analyzer','claude'],['--analyzer','claude','--yes','--limit','0'],['chat','--with','other','--yes'],['scan','--sources','hodman']]) assert.equal(run(...args).status,1);
+  for (const args of [[],['-y'],['--analyzer','claude'],['--analyzer','claude','--yes','--limit','0'],['chat','--with','other','--yes'],['scan','--no-hodman','--sources','hodman']]) assert.equal(run(...args).status,1);
   for (const baseUrl of ['http://example.org','https://example.org','https://user@example.org']) assert.throws(()=>createAnalyzer({kind:'openai',baseUrl}));
 });
 
-test('scan is local by default; Hodman only counts explicit human, non-native turns and never caches threads', {skip:process.platform==='win32'}, (t) => {
+test('scan auto-detects a signed-in CLI; Hodman only counts explicit human, non-native turns and never caches threads', {skip:process.platform==='win32'}, (t) => {
   const {root,state,mock,run} = fixture(t);
   mock('hodman',`const fs=require('node:fs');fs.appendFileSync('calls',process.argv[2]+' '+process.argv[3]+'\\n');
   const items=[{createdByType:'human'},{createdByType:'project'},{},{createdByType:'human',model:'claude-native:opus'}].map(x=>({...x,role:'user',textContent:'sample request'}));
   console.log(JSON.stringify(process.argv[2]==='auth'?{authenticated:true}:{result:process.argv[2]==='thread'?items:[{uuid:'demo'}]}))`);
-  assert.equal(run('scan').status,0);
+  assert.equal(run('scan','--no-hodman').status,0);
+  assert.equal(run('scan','--sources','codex').status,0);
   assert.ok(!fs.existsSync(path.join(root,'calls')));
-  const r=run('scan','--hodman','--sources','hodman');
+  const r=run('scan');
   assert.equal(r.status,0,r.stderr); assert.match(r.stdout,/Hodman\s+1 messages/);
   assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status\nproject list\ntask list\nthread messages\n');
   assert.ok(!fs.existsSync(state));
+  assert.match(run('scan','--sources','hodman').stdout,/Hodman\s+1 messages/);
+  assert.match(run('scan','--hodman').stdout,/Hodman\s+1 messages/);
+});
+
+test('signed-out CLI stops at auth status', {skip:process.platform==='win32'}, (t) => {
+  const {root,mock,run}=fixture(t);
+  mock('hodman',`require('node:fs').appendFileSync('calls',process.argv.slice(2).join(' '));console.log('{"authenticated":false}')`);
+  assert.equal(run('scan').status,0);
+  assert.equal(fs.readFileSync(path.join(root,'calls'),'utf8'),'auth status');
 });
 
 test('first reply assigns Claude model to current request, not the next one', (t) => {

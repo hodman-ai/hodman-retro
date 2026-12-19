@@ -101,6 +101,7 @@ export async function runWizard(
     if (!model) return null;
 
     console.log("  Analysis shares excerpts (700 characters of your message + 300 of the previous reply) and aggregate stats with the selected provider. Masking is incomplete. Usage may cost money.");
+    if (enabled.has("hodman")) console.log("  Hodman is selected. Only analyze shared workspace messages with permission.");
     if (model.kind === "ollama") console.log("  Ollama: use a trusted local model, not a cloud model, for offline analysis.");
     if (!/^y(es)?$/i.test((await rl.question(`  Analyze with ${model.label}? [y/N]: `)).trim())) return null;
 
