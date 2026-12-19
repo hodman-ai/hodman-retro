@@ -1,9 +1,9 @@
 import type { Analyzer } from "./analyzer.js";
 import { languageName, uiLang } from "./lang.js";
-import { CATEGORIES } from "./taxonomy.js";
+import { TYPES } from "./taxonomy.js";
 import type { YearStats } from "./yir.js";
 
-export const SLIDE_IDS = ["intro", "volume", "rhythm", "agents", "tasks", "autonomy", "models", "corrections", "archetype", "outro"] as const;
+export const SLIDE_IDS = ["intro", "volume", "rhythm", "agents", "tasks", "mood", "models", "corrections", "archetype", "outro"] as const;
 export type SlideId = (typeof SLIDE_IDS)[number];
 
 export type Story = {
@@ -80,15 +80,9 @@ function facts(s: YearStats) {
     agents: s.agents.map((a) => ({ agent: a.label, messages: a.count })),
     agentSwitches: s.switches,
     models: s.models,
-    taskCharacter: s.categories.map((c) => ({ category: CATEGORIES[c.id as keyof typeof CATEGORIES]?.en ?? c.id, share: Math.round(c.share * 100) + "%" })),
-    agentAutonomy: {
-      note: "actions (tool calls, commands, edits) the agent took per human message",
-      firstMonths: +s.autonomy.first.toFixed(1),
-      lastMonths: +s.autonomy.last.toFixed(1),
-      growth: +s.autonomy.growth.toFixed(1),
-      longestRunActions: s.autonomy.longestRun,
-      byModel: s.autonomy.byModel.map((m) => ({ model: m.name, actionsPerMessage: +m.stepsPerMessage.toFixed(1) })),
-    },
+    taskCharacter: s.categories.map((c) => ({ category: TYPES[c.id as keyof typeof TYPES]?.en ?? c.id, share: Math.round(c.share * 100) + "%" })),
+    moodByModelInOrderOfUse: s.mood.map((m) => ({ model: m.name, messages: m.n, corrections: Math.round(m.correctionRate * 100) + "%", praise: Math.round(m.praiseRate * 100) + "%" })),
+    praise: s.praise,
     corrections: s.corrections,
     correctionRate: Math.round(s.correctionRate * 100) + "%",
     mostCorrectedCategory: s.topCorrectionCategory,
@@ -116,14 +110,14 @@ export function templateStory(s: YearStats, lang: "en" | "ru"): Story {
   const ru = lang === "ru";
   const T = (en: string, r: string) => (ru ? r : en);
   const top = s.categories[0];
-  const topName = top ? (ru ? CATEGORIES[top.id as keyof typeof CATEGORIES]?.ru : CATEGORIES[top.id as keyof typeof CATEGORIES]?.en) ?? top.id : "";
+  const topName = top ? (ru ? TYPES[top.id as keyof typeof TYPES]?.ru : TYPES[top.id as keyof typeof TYPES]?.en) ?? top.id : "";
   const slides: Story["slides"] = [
     { id: "intro", headline: T("Your year with AI agents", "Ваш год с ИИ-агентами"), sub: `${s.from} — ${s.to}` },
     { id: "volume", headline: T(`${s.messages.toLocaleString("en-US")} messages to agents`, `${s.messages.toLocaleString("ru-RU")} сообщений агентам`), sub: T(`${s.activeDays} active days, about ${Math.round(s.perActiveDay)} a day`, `${s.activeDays} активных дней, около ${Math.round(s.perActiveDay)} в день`) },
     { id: "rhythm", headline: T(`Peak hour: ${s.peakHour}:00`, `Пиковый час: ${s.peakHour}:00`), sub: T(`Longest streak: ${s.longestStreak} days in a row`, `Самая длинная серия: ${s.longestStreak} дней подряд`) },
     { id: "agents", headline: s.agents.map((a) => a.label).slice(0, 3).join(" · "), sub: s.switches.length ? T(`Switched to ${s.switches[s.switches.length - 1].to} in ${s.switches[s.switches.length - 1].month}`, `В ${s.switches[s.switches.length - 1].month} перешли на ${s.switches[s.switches.length - 1].to}`) : "" },
     { id: "tasks", headline: T(`Mostly: ${topName}`, `Чаще всего: ${topName}`), sub: "" },
-    { id: "autonomy", headline: T(`Agents did ${s.autonomy.growth.toFixed(1)}× more on their own`, `Агенты стали делать сами в ${s.autonomy.growth.toFixed(1)} раза больше`), sub: T(`${s.autonomy.first.toFixed(1)} → ${s.autonomy.last.toFixed(1)} actions per message`, `${s.autonomy.first.toFixed(1)} → ${s.autonomy.last.toFixed(1)} действий на сообщение`) },
+    { id: "mood", headline: T("Fewer corrections with every model", "С каждой моделью — меньше поправок"), sub: s.mood.map((m) => `${m.name} ${Math.round(m.correctionRate * 100)}%`).join(" → ") },
     { id: "models", headline: s.models[0]?.name ?? "", sub: s.models.slice(1, 4).map((m) => m.name).join(" · ") },
     { id: "corrections", headline: T(`You corrected agents ${s.corrections} times`, `Вы поправляли агентов ${s.corrections} раз`), sub: T(`and stopped them ${s.interrupts} times`, `и останавливали ${s.interrupts} раз`) },
     { id: "archetype", headline: T("The Builder", "Строитель"), sub: "" },
@@ -133,7 +127,7 @@ export function templateStory(s: YearStats, lang: "en" | "ru"): Story {
     archetype: T("The Builder", "Строитель"),
     archetypeLine: "",
     slides,
-    video: { scenes: ["intro", "volume", "agents", "tasks", "autonomy", "corrections", "archetype", "outro"].map((slide) => ({ slide: slide as SlideId, seconds: 3, caption: slides.find((x) => x.id === slide)!.headline })) },
+    video: { scenes: ["intro", "volume", "agents", "tasks", "mood", "corrections", "archetype", "outro"].map((slide) => ({ slide: slide as SlideId, seconds: 3, caption: slides.find((x) => x.id === slide)!.headline })) },
     author: "template",
   };
 }

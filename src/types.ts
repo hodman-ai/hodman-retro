@@ -1,3 +1,5 @@
+import type { RoleId, StartId, TypeId } from "./taxonomy.js";
+
 /** One message a human sent to a coding agent, normalized across agents. */
 export type AgentRequest = {
   /** Stable id: agent + session + position; used as the cache key together with the text hash. */
@@ -21,29 +23,23 @@ export type AgentRequest = {
 
 export type AgentId = "claude-code" | "codex" | "cline" | "cursor" | "copilot" | "chatgpt" | "claude-ai" | "hodman";
 
-export type CategoryId =
-  | "build"
-  | "tweak"
-  | "debug"
-  | "review"
-  | "architecture"
-  | "infra"
-  | "research"
-  | "data"
-  | "writing"
-  | "steering";
-
-/** How much judgement the task needs from the agent. */
-export type LevelId = "routine" | "scoped" | "open";
+/** The kind of work (one broad flat table, see taxonomy.ts). */
+export type CategoryId = TypeId;
 
 /** 0 — neutral, 1 — correction, 2 — irritation. */
 export type Frustration = 0 | 1 | 2;
 
 export type Classification = {
+  /** Kind of work. */
   category: CategoryId;
-  level: LevelId;
+  /** What the message does in the conversation. */
+  role: RoleId;
+  /** How a new task was set; null unless role is new_task. */
+  start: StartId | null;
   frustration: Frustration;
-  /** Short neutral description of what the human asked for, in the report language. */
+  /** The person praised or thanked the agent. */
+  praise: 0 | 1;
+  /** Short neutral description of what the human asked for, in the language of the message. */
   topic: string;
 };
 

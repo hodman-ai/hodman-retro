@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { hasCommand } from "./analyzer.js";
 import { chatDir } from "./store.js";
-import { CATEGORIES, LEVELS } from "./taxonomy.js";
+import { ROLES, STARTS, TYPES } from "./taxonomy.js";
 
 const GUIDE = (lang: "en" | "ru") => `# Retro chat
 
@@ -13,10 +13,11 @@ The data is in \`requests.jsonl\` in this directory: one JSON object per line, o
 
 Fields: id, agent (claude-code | codex), sessionId, project, ts (ISO), text (what the human wrote, secrets masked),
 prevReply (end of the agent's previous reply), afterInterrupt (the human had just stopped the agent), model,
-category, level, frustration (0 neutral, 1 correction, 2 irritation), topic.
+category (kind of work), role (what the message does), start (how a new task was set), frustration (0 neutral, 1 correction, 2 irritation), praise (0/1), topic.
 
-Categories: ${Object.entries(CATEGORIES).map(([id, c]) => `${id} (${c.hint})`).join("; ")}.
-Levels: ${Object.entries(LEVELS).map(([id, l]) => `${id} (${l.hint})`).join("; ")}.
+Categories: ${Object.entries(TYPES).map(([id, c]) => `${id} (${c.hint})`).join("; ")}.
+Roles: ${Object.entries(ROLES).map(([id, c]) => `${id} (${c.hint})`).join("; ")}.
+Starts: ${Object.entries(STARTS).map(([id, c]) => `${id} (${c.hint})`).join("; ")}.
 
 Rules:
 - Answer from the data: query it with node, python or jq, show numbers and a few short quotes.

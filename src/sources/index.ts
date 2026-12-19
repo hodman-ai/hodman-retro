@@ -61,7 +61,7 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
   for (const r of readers) {
     let requests: AgentRequest[] = [];
     try {
-      requests = r.read();
+      requests = fillSessionModels(r.read());
     } catch (e) {
       process.stderr.write(`  ${AGENT_LABELS[r.agent]}: could not read (${(e as Error).message.slice(0, 120)})\n`);
     }
@@ -78,4 +78,21 @@ export async function discoverSources(imports: string[] = [], hodman: HodmanOpti
     }
   }
   return [...bySource.values()].sort((a, b) => b.requests.length - a.requests.length);
+}
+
+/** The model is often recorded only after the first reply: give such messages the model of their session. */
+function fillSessionModels(list: AgentRequest[]): AgentRequest[] {
+  const bySession = new Map<string, Map<string, number>>();
+  for (const r of list) {
+    if (!r.model) continue;
+    const m = bySession.get(r.sessionId) ?? new Map<string, number>();
+    m.set(r.model, (m.get(r.model) ?? 0) + 1);
+    bySession.set(r.sessionId, m);
+  }
+  for (const r of list) {
+    if (r.model) continue;
+    const m = bySession.get(r.sessionId);
+    if (m) r.model = [...m.entries()].sort((a, b) => b[1] - a[1])[0][0];
+  }
+  return list;
 }

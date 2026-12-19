@@ -10,10 +10,9 @@ import { classifyAll, pendingCount } from "./classify.js";
 import { detectLanguage, languageName, uiLang } from "./lang.js";
 import { modelOptions, type ModelOption } from "./models.js";
 import { renderReport } from "./report.js";
-import { suggestRules } from "./rules.js";
 import { discoverSources } from "./sources/index.js";
 import { buildReport } from "./stats.js";
-import { saveStory, loadExperiments, loadRules, saveDataset, saveExperiments, saveMessages, saveRules } from "./store.js";
+import { saveStory, loadExperiments, loadRules, saveDataset, saveExperiments, saveMessages } from "./store.js";
 import { templateStory, writeStory } from "./story.js";
 import type { AgentRequest } from "./types.js";
 import { exportVideo } from "./video.js";
@@ -45,7 +44,7 @@ Options (skip the wizard with -y):
   --limit <n>                       only the latest n messages (quick try)
   --concurrency <n>                 parallel model calls (default 4)
   --out <file>                      report path (default: ./hodman-retro-<period>.html)
-  --no-rules  --no-open  -y
+  --no-open  -y
 
 Your transcripts stay on your machine; only the model you choose sees them.
 Data: ~/.hodman-retro/retro.db (SQLite).  © hodman retro · github.com/hodman-ai/hodman-retro`;
@@ -98,7 +97,6 @@ async function main() {
       with: { type: "string" },
       video: { type: "boolean" },
       "no-video": { type: "boolean" },
-      "no-rules": { type: "boolean" },
       "no-open": { type: "boolean" },
       yes: { type: "boolean", short: "y" },
       help: { type: "boolean", short: "h" },
@@ -216,20 +214,6 @@ async function main() {
   });
   if (pending) process.stdout.write(`\n  done in ${Math.round((Date.now() - started) / 1000)} s${failed ? ` · ${failed} messages could not be classified` : ""}\n`);
 
-  let rules = loadRules();
-  if (!values["no-rules"]) {
-    process.stdout.write("  writing lessons for your agents…\n");
-    try {
-      const fresh = await suggestRules(items, analyzer, contentLang);
-      if (fresh.length) {
-        saveRules(fresh);
-        rules = fresh;
-      }
-    } catch (e) {
-      console.error(`  lessons failed: ${(e as Error).message.slice(0, 200)}`);
-    }
-  }
-
   const stats = yearStats(items, period.label);
   let story = templateStory(stats, lang);
   process.stdout.write(`  writing your story${option.director ? " and editing the video" : ""}…\n`);
@@ -241,7 +225,7 @@ async function main() {
   }
 
   saveDataset(items);
-  const report = buildReport(items, { lang, analyzer: analyzer.label, periodLabel: period.label, rules, experiments: loadExperiments(), allItems: items });
+  const report = buildReport(items, { lang, analyzer: analyzer.label, periodLabel: period.label });
   report.yir = stats;
   report.story = story;
   const base = path.resolve(values.out ? values.out.replace(/\.html?$/, "") : `hodman-retro-${period.id === "year" ? new Date().getFullYear() : period.id}`);

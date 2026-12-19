@@ -32,6 +32,9 @@ export type YearStats = {
     longestRun: number;
     byModel: Array<{ name: string; stepsPerMessage: number; messages: number }>;
   };
+  /** Corrections and praise per model, in the order the models were used. */
+  mood: Array<{ name: string; n: number; correctionRate: number; praiseRate: number }>;
+  praise: number;
   corrections: number;
   interrupts: number;
   correctionRate: number;
@@ -170,6 +173,21 @@ export function yearStats(items: ClassifiedRequest[], label: string): YearStats 
         .sort((a, b) => b.stepsPerMessage - a.stepsPerMessage)
         .slice(0, 6),
     },
+    mood: [...countBy(sorted, (r) => prettyModel(r.model) ?? AGENT_LABELS[r.agent as AgentId] ?? r.agent).entries()]
+      .filter(([, c]) => c >= 50)
+      .map(([name]) => {
+        const list = sorted.filter((r) => (prettyModel(r.model) ?? AGENT_LABELS[r.agent as AgentId] ?? r.agent) === name);
+        return {
+          name,
+          n: list.length,
+          correctionRate: list.filter((r) => r.frustration > 0).length / list.length,
+          praiseRate: list.filter((r) => r.praise === 1).length / list.length,
+          median: list[Math.floor(list.length / 2)].ts,
+        };
+      })
+      .sort((a, b) => a.median.localeCompare(b.median))
+      .map(({ median: _m, ...rest }) => rest),
+    praise: sorted.filter((r) => r.praise === 1).length,
     corrections: corrections.length,
     interrupts: sorted.filter((r) => r.afterInterrupt).length,
     correctionRate: corrections.length / n,

@@ -22,7 +22,7 @@ const AG={'claude-code':'#d97757',codex:'#10a37f',cline:'#a78bfa',cursor:'#e5e7e
 const MONTHS_EN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const MONTHS_RU=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
 const mon=m=>(ru?MONTHS_RU:MONTHS_EN)[+m.slice(5,7)-1]+(ru?'':'')+' '+m.slice(2,4);
-const slideIds=['intro','volume','rhythm','agents','tasks','autonomy','models','corrections','archetype','outro'];
+const slideIds=['intro','volume','rhythm','agents','tasks','mood','models','corrections','archetype','outro'];
 const text=id=>S.slides.find(s=>s.id===id)||{headline:'',sub:''};
 const ease=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),3);
 const FONT='system-ui,-apple-system,"Segoe UI","IBM Plex Sans",sans-serif';
@@ -51,10 +51,7 @@ const draw={
  agents(ctx,a){const m=Y.months;const max=Math.max(...m.map(x=>x.count),1);const bw=(W-144)/Math.max(1,m.length);m.forEach((x,i)=>{let y=1000;const k=ease(a*1.4-i*0.03);Object.entries(x.byAgent).forEach(([ag,v])=>{const h=520*(v/max)*k;y-=h;ctx.fillStyle=AG[ag]||'#888';rr(ctx,72+i*bw+4,y,bw-8,h,4)})});
   Y.agents.slice(0,4).forEach((ag,i)=>{ctx.save();ctx.globalAlpha=ease(a);ctx.fillStyle=AG[ag.id]||'#888';rr(ctx,72+i*240,1060,28,28,6);ctx.fillStyle='rgba(255,255,255,.85)';ctx.font='500 30px '+FONT;ctx.fillText(ag.label,112+i*240,1086);ctx.restore()});head(ctx,'agents',ease(a*1.2-0.3),1260);},
  tasks(ctx,a){hbars(ctx,Y.categories.slice(0,6).map(c=>({label:cat(c.id),v:c.share,c:CAT[c.id]||'#888',right:pct(c.share)})),72,300,W-144,a);head(ctx,'tasks',ease(a*1.2-0.3),1000+ 0);},
- autonomy(ctx,a){const m=Y.autonomy.months;if(m.length>1){const max=Math.max(...m.map(x=>x.stepsPerMessage),1);const x0=72,x1=W-72,y0=900,y1=420;const pts=m.map((x,i)=>[x0+(x1-x0)*i/(m.length-1),y0-(y0-y1)*x.stepsPerMessage/max]);const k=ease(a*1.2);const n=Math.max(2,Math.ceil(pts.length*k));
-  ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=10;ctx.lineJoin='round';ctx.beginPath();pts.slice(0,n).forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();ctx.fillStyle='#fff';const lp=pts[n-1];ctx.beginPath();ctx.arc(lp[0],lp[1],18,0,7);ctx.fill();
-  ctx.fillStyle='rgba(255,255,255,.6)';ctx.font='500 28px '+FONT;ctx.fillText(mon(m[0].month),x0,y0+50);ctx.textAlign='right';ctx.fillText(mon(m[m.length-1].month),x1,y0+50);ctx.restore()}
-  if(Y.autonomy.growth>0){ctx.save();ctx.globalAlpha=ease(a);ctx.fillStyle='#fff';ctx.font='900 180px '+FONT;ctx.fillText('×'+Y.autonomy.growth.toFixed(1),72,1180);ctx.restore()}head(ctx,'autonomy',ease(a*1.2-0.3),1320);},
+ mood(ctx,a){const ms=(Y.mood||[]).slice(-6);if(ms.length){const max=Math.max(...ms.map(x=>x.correctionRate),0.01);ms.forEach((m,i)=>{const y=330+i*120;const k=ease(a*1.4-i*0.1);ctx.save();ctx.globalAlpha=Math.min(1,k*1.5);ctx.fillStyle='rgba(255,255,255,.9)';ctx.font='600 36px '+FONT;ctx.fillText(m.name,72,y);ctx.fillStyle='rgba(255,255,255,.12)';rr(ctx,72,y+18,W-144,34,10);ctx.fillStyle='#fb7185';rr(ctx,72,y+18,Math.max(8,(W-144)*0.8*(m.correctionRate/max)*k),34,10);ctx.fillStyle='rgba(255,255,255,.75)';ctx.font='500 32px '+FONT;ctx.textAlign='right';ctx.fillText(pct(m.correctionRate),W-72,y);ctx.restore()})}head(ctx,'mood',ease(a*1.2-0.3),1120);},
  models(ctx,a){const ms=Y.models.slice(0,5);hbars(ctx,ms.map((x,i)=>({label:x.name,v:x.count,c:['#fff','#c7d2fe','#a5b4fc','#818cf8','#6366f1'][i],right:fmt(x.count)})),72,320,W-144,a);head(ctx,'models',ease(a*1.2-0.3),1000);},
  corrections(ctx,a){bigNum(ctx,Y.corrections,72,640,230,a);textBlock(ctx,T('times you said “no, not like that”','раз вы сказали «нет, не так»'),76,730,44,'500','rgba(255,255,255,.75)',W-144,1.2,ease(a));
   ctx.save();ctx.globalAlpha=ease(a*1.3-0.3);ctx.fillStyle='rgba(255,255,255,.12)';rr(ctx,72,860,W-144,40,12);ctx.fillStyle='#fb7185';rr(ctx,72,860,(W-144)*Math.min(1,Y.correctionRate*4)*ease(a),40,12);ctx.fillStyle='rgba(255,255,255,.8)';ctx.font='500 32px '+FONT;ctx.fillText(pct(Y.correctionRate)+T(' of all messages',' всех сообщений'),72,960);ctx.restore();head(ctx,'corrections',ease(a*1.2-0.3),1180);},

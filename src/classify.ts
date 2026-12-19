@@ -1,30 +1,31 @@
 import { head } from "./clean.js";
 import type { Analyzer } from "./analyzer.js";
 import { appendCache, cacheKey, loadCache } from "./store.js";
-import { CATEGORIES, CLASSIFIER_SCHEMA, LEVELS, TAXONOMY_VERSION, classifierSystemPrompt } from "./taxonomy.js";
-import type { AgentRequest, CategoryId, Classification, ClassifiedRequest, Frustration, LevelId } from "./types.js";
+import { CLASSIFIER_SCHEMA, ROLES, STARTS, TAXONOMY_VERSION, TYPES, classifierSystemPrompt, type RoleId, type StartId, type TypeId } from "./taxonomy.js";
+import type { AgentRequest, Classification, ClassifiedRequest, Frustration } from "./types.js";
 
 const SHORT_GO_AHEAD = /^(да|ага|ок|окей|ok|okay|yes|yep|go|go on|давай|продолжай|continue|согласен|отлично|супер|great|👍|\+)[\s.!,)]*$/i;
 
 /** Obvious go-aheads do not need a model call. */
 function heuristic(r: AgentRequest): Classification | null {
   if (r.text.length <= 24 && SHORT_GO_AHEAD.test(r.text.trim())) {
-    return { category: "steering", level: "routine", frustration: 0, topic: "" };
+    return { category: "steering", role: "steer", start: null, frustration: 0, praise: /отлич|супер|great|👍/i.test(r.text) ? 1 : 0, topic: "" };
   }
   return null;
 }
 
-function normalize(raw: Partial<Classification> | undefined): Classification | null {
+function normalize(raw: (Partial<Classification> & { type?: string }) | undefined): Classification | null {
   if (!raw) return null;
-  const category = raw.category as CategoryId;
-  const level = raw.level as LevelId;
-  if (!(category in CATEGORIES) || !(level in LEVELS)) return null;
+  const category = (raw.type ?? raw.category) as TypeId;
+  const role = raw.role as RoleId;
+  if (!(category in TYPES) || !(role in ROLES)) return null;
+  const start = role === "new_task" && raw.start && raw.start in STARTS ? (raw.start as StartId) : null;
   const f = Number(raw.frustration);
   const frustration = (f === 1 || f === 2 ? f : 0) as Frustration;
-  return { category, level, frustration, topic: String(raw.topic ?? "").slice(0, 120) };
+  return { category, role, start, frustration, praise: Number(raw.praise) === 1 ? 1 : 0, topic: String(raw.topic ?? "").slice(0, 120) };
 }
 
-type BatchItem = Partial<Classification> & { id?: string };
+type BatchItem = Partial<Classification> & { id?: string; type?: string };
 
 export type ClassifyOptions = {
   analyzer: Analyzer;

@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { head } from "./clean.js";
 import type { Analyzer } from "./analyzer.js";
-import { CATEGORIES, RULES_SCHEMA, rulesSystemPrompt } from "./taxonomy.js";
+import { RULES_SCHEMA, TYPES as CATEGORIES, rulesSystemPrompt } from "./taxonomy.js";
 import type { CategoryId, ClassifiedRequest, Rule } from "./types.js";
 
 /** Ask the analyzer for rules grounded in the frustrated moments of the period. */

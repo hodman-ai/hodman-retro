@@ -36,6 +36,7 @@ export function database(): DatabaseSync {
       key text primary key, category text not null, level text not null, frustration integer not null,
       topic text not null, analyzer text, created_at text not null
     );
+    create table if not exists classifications_v3 (key text primary key, json text not null, analyzer text, created_at text not null);
     create table if not exists rules (id text primary key, json text not null, created_at text not null);
     create table if not exists experiments (rule_id text primary key, json text not null);
     create table if not exists stories (id integer primary key autoincrement, created_at text not null, analyzer text, period text, json text not null);
@@ -47,22 +48,7 @@ export function database(): DatabaseSync {
 /** v0.1 kept JSON files next to the database; import them once so nothing is re-analyzed. */
 function migrateLegacyFiles(d: DatabaseSync) {
   const dir = stateDir();
-  const legacy = path.join(dir, "classifications.jsonl");
-  if (fs.existsSync(legacy)) {
-    const insert = d.prepare("insert or ignore into classifications (key, category, level, frustration, topic, analyzer, created_at) values (?, ?, ?, ?, ?, ?, ?)");
-    d.exec("begin");
-    for (const line of fs.readFileSync(legacy, "utf8").split("\n")) {
-      if (!line) continue;
-      try {
-        const c = JSON.parse(line) as Classification & { key: string };
-        insert.run(c.key, c.category, c.level, c.frustration, c.topic ?? "", "legacy", new Date().toISOString());
-      } catch {
-        // torn line
-      }
-    }
-    d.exec("commit");
-    fs.renameSync(legacy, legacy + ".imported");
-  }
+  // v0.1 classifications (classifications.jsonl) used an older taxonomy and are not migrated.
   for (const [file, table] of [
     ["rules.json", "rules"],
     ["experiments.json", "experiments"],
@@ -88,8 +74,8 @@ export function cacheKey(id: string, text: string, version: number): string {
 
 export function loadCache(): Map<string, Classification> {
   const map = new Map<string, Classification>();
-  for (const r of database().prepare("select key, category, level, frustration, topic from classifications").all() as Array<Classification & { key: string }>) {
-    map.set(r.key, { category: r.category, level: r.level, frustration: r.frustration, topic: r.topic });
+  for (const r of database().prepare("select key, json from classifications_v3").all() as Array<{ key: string; json: string }>) {
+    map.set(r.key, JSON.parse(r.json) as Classification);
   }
   return map;
 }
@@ -97,10 +83,10 @@ export function loadCache(): Map<string, Classification> {
 export function appendCache(entries: Array<{ key: string } & Classification>, analyzer = ""): void {
   if (!entries.length) return;
   const d = database();
-  const insert = d.prepare("insert or replace into classifications (key, category, level, frustration, topic, analyzer, created_at) values (?, ?, ?, ?, ?, ?, ?)");
+  const insert = d.prepare("insert or replace into classifications_v3 (key, json, analyzer, created_at) values (?, ?, ?, ?)");
   const now = new Date().toISOString();
   d.exec("begin");
-  for (const e of entries) insert.run(e.key, e.category, e.level, e.frustration, e.topic, analyzer, now);
+  for (const { key, ...c } of entries) insert.run(key, JSON.stringify(c), analyzer, now);
   d.exec("commit");
 }
 
