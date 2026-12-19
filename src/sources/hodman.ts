@@ -131,6 +131,8 @@ export async function readHodman(o: HodmanOptions, onProgress?: (done: number, t
         }
         // Agent-written task briefs (createdByType "project") and system inputs are not the human's words.
         if (m.role !== "user" || (m.createdByType && m.createdByType !== "human")) continue;
+        // Turns run natively by Claude Code / Codex are already read from their local logs.
+        if (isNative(m.model)) continue;
         const human = cleanHumanText(m.textContent ?? "");
         if (!human) continue;
         local.push({

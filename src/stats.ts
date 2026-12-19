@@ -70,9 +70,9 @@ function quarterOf(ts: string): string {
   return `${ts.slice(0, 4)} Q${Math.floor((Number(ts.slice(5, 7)) - 1) / 3) + 1}`;
 }
 
-/** Model name for display; messages without a recorded model fall back to the agent name. */
-export function modelName(r: ClassifiedRequest): string {
-  return prettyModel(r.model) ?? AGENT_LABELS[r.agent as AgentId] ?? r.agent;
+/** Model name for display; null when the source did not record a model (such messages stay out of model views). */
+export function modelName(r: ClassifiedRequest): string | null {
+  return prettyModel(r.model);
 }
 
 function dominant(c: Counts): string | null {
@@ -140,7 +140,10 @@ export function buildReport(items: ClassifiedRequest[], opts: { lang: "en" | "ru
   }
   const modelCounts = (list: ClassifiedRequest[]) => {
     const c: Counts = {};
-    for (const r of list) inc(c, modelName(r));
+    for (const r of list) {
+      const m = modelName(r);
+      if (m) inc(c, m);
+    }
     return c;
   };
   const weekly = [...weekMap.entries()].map(([week, list]) => {
@@ -178,6 +181,7 @@ export function buildReport(items: ClassifiedRequest[], opts: { lang: "en" | "ru
   const modelMap = new Map<string, ClassifiedRequest[]>();
   for (const r of sorted) {
     const name = modelName(r);
+    if (!name) continue;
     if (!modelMap.has(name)) modelMap.set(name, []);
     modelMap.get(name)!.push(r);
   }
@@ -200,7 +204,7 @@ export function buildReport(items: ClassifiedRequest[], opts: { lang: "en" | "ru
   for (const id of Object.keys(STARTS)) target.byStart[id] = emptyOutcomes();
   for (const e of eps) {
     const q = quarterOf(e.first.ts);
-    const m = modelName(e.first);
+    const m = modelName(e.first) ?? "—";
     if (e.start) {
       inc(startsOverall, e.start);
       if (!startsQ.has(q)) startsQ.set(q, {});
